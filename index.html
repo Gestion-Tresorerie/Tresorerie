@@ -1924,6 +1924,7 @@ function peFoy(){var m0=state.months[ym],mm=getV(ym),c=calc(mm),S=c.S,i=state.co
   N.ledger.forEach(function(x){if(x.owe!=='h')return;var mo=String(x.date||'').slice(0,7),show=mo===ym||(x.done&&x.doneIn===ym)||(!x.done&&mo<ym);if(!show)return;
     oth.push({label:x.label||'',amt:r2(num(x.amount)),done:!!x.done,kind:x.xt?'Extra':'Loisirs',date:x.date||''})});
   ((m0&&m0.shared)||getM(ym).shared||[]).forEach(function(x){if(x.by!=='l')return;oth.push({label:x.label||'',amt:r2(num(x.v)/2),done:!!x.settled,kind:'Extra 50/50',date:x.date||''})});
+  Object.keys(state.months||{}).filter(function(k){return k<ym}).forEach(function(k){((state.months[k]&&state.months[k].shared)||[]).forEach(function(x){if(x.by!=='l'||x.settled)return;oth.push({label:x.label||'',amt:r2(num(x.v)/2),done:false,kind:'Extra 50/50',date:x.date||(k+'-01')})})});
   var oT=r(sum(oth,function(x){return x.amt})),oD=r(sum(oth.filter(function(x){return !x.done}),function(x){return x.amt}));
   return {has:has,due:r(S.share[i]),got:r(got),first:r(S.firstUsed),second:r(S.second),known:S.known,oth:oth,othTot:oT,othDone:oD}}
 function peOthCard(FY,sent){if(!FY.oth.length)return '';var paid=Math.round((FY.othTot-FY.othDone)*100)/100;
