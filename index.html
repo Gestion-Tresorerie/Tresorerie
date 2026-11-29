@@ -1667,6 +1667,7 @@ document.addEventListener('click',function(e){
   else if(a==='next'){ym=shiftYm(ym,1);render()}
   else if(a==='goto'){ym=t.dataset.ym;state.tab='synthese';render();window.scrollTo(0,0)}
   else if(a==='sync'){doSync()}
+  else if(a==='pesim'){var pi=document.querySelector('[data-pet]');pe.simT=Math.max(0,num(pi?pi.value:100));try{localStorage.setItem('budget-perso-obj',String(pe.simT))}catch(e){}render()}
   else if(a==='pafrec'||a==='pafrecx'){var pm=editM(ym),pl=(pm.credits||[]).filter(function(k){return k.kind==='paf1'})[0];
     if(pl&&!pl.done){if(a==='pafrec'){pl.actual=Math.round(num(t.dataset.v)*100)/100;pl.fix=true}else{delete pl.fix;delete pl.actual}touch('m-'+ym);render()}}
   else if(a==='tab'){pe.navd=true;state.tab=t.dataset.tab;render();window.scrollTo(0,0)}
@@ -1736,7 +1737,7 @@ document.addEventListener('change',function(e){
   }
   else if(el.dataset.minc!==undefined){var mm0=editM(ym),b0=(mm0.incomes&&mm0.incomes.length===2)?mm0.incomes.slice():state.config.incomes.slice(0,2);b0[+el.dataset.minc]=num(el.value);mm0.incomes=b0;commitM()}
   else if(el.dataset.income!==undefined){state.config.incomes[+el.dataset.income]=num(el.value);commitCfg()}
-  else if(el.dataset.pet){try{localStorage.setItem('budget-perso-obj',String(Math.max(0,num(el.value))))}catch(e){}render()}
+  else if(el.dataset.pet){try{localStorage.setItem('budget-perso-obj',String(Math.max(0,num(el.value))))}catch(e){}}
   else if(el.dataset.firstpay){state.config.firstPayment=num(el.value);commitCfg()}
   else if(el.dataset.salfirst){state.config.salaryFirst=num(el.value);commitCfg()}
   else if(el.dataset.cfgresto){state.config.resto=num(el.value);commitCfg()}
@@ -2122,23 +2123,29 @@ function vPerso(M){
       pafC=Math.round((pafLeft-prevG)*100)/100;if(pafC>0.005)fxL.push({l:'PAF Fortuneo (mois en cours)',a:pafC});if(prevG>0.005)fxL.push({l:'PAF – reliquat '+ymLabel(shiftYm(ym,-1)),a:prevG});
     var othL=FYd.oth.filter(function(x){return !x.done}).map(function(x){var mo=String(x.date||'').slice(0,7);return {l:(x.label||x.kind)+' ('+x.kind+(mo&&mo<ym?', reporté de '+ymLabel(mo):'')+')',a:x.amt}}),
       simB=balS==null?null:Math.round((balS-unpaid-othS)*100)/100,simR=balS==null?null:Math.round((balS+toCome-unpaid-othS)*100)/100,
-      tgt=(function(){try{var v=localStorage.getItem('budget-perso-obj');return v==null?100:num(v)}catch(e){return 100}})(),
+      tgtS=(function(){try{var v=localStorage.getItem('budget-perso-obj');return v==null?100:num(v)}catch(e){return 100}})(),
+      simOn=pe.simT!=null,tgt=simOn?pe.simT:tgtS,
       L1=(getM(ym).credits||[]).filter(function(x){return x.kind==='paf1'})[0],
-      PAFR='';
+      PAFR='',
+      RD=function(l,v,L){return R(l,v)+(L.length?'<details style="margin:-2px 0 8px"><summary class="small muted" style="cursor:pointer">Voir le détail ('+L.length+')</summary>'+SUBx(L)+'</details>':'')};
     if(L1&&!L1.done&&foyP<0.015&&FYd.has&&FYd.due>0&&balS!=null){
       var cNP=Math.max(0,Math.round((unpaid-pafLeft)*100)/100),av=Math.round((balS+p1-cNP-prevG-othS-tgt)*100)/100,rec=Math.round(Math.max(0,Math.min(FYd.due,av))*100)/100,
-        cur=SSv.first,rCur=Math.round((balS+p1-cNP-prevG-othS-cur)*100)/100,rRec=Math.round((balS+p1-cNP-prevG-othS-rec)*100)/100,same=Math.abs(rec-cur)<0.5||rCur>=tgt-0.005;
-      PAFR='<div class="small muted" style="margin:12px 0 2px"><b>Optimiser la PAF 1</b> · objectif de reste à vivre à l’envoi <input class="num" inputmode="decimal" data-pet="1" value="'+tgt+'" style="width:64px;display:inline-block" aria-label="Objectif"> €</div>'+
-        R('Reste à vivre à l’envoi de la PAF 1 ('+(SSv.fix1?'ajustée ':'actuelle ')+fmt(cur)+')',fmt(rCur),rCur<tgt-0.005?'neg':'pos')+
-        (rCur>=tgt-0.005?'<div class="small muted" style="margin:4px 0">Objectif atteint avec la PAF 1 actuelle.</div>':'')+(av<0?'<div class="small" style="color:var(--warn);margin:4px 0">Même avec une PAF 1 à 0 €, il manque '+fmt(-av)+' pour atteindre l’objectif : paie un remboursement après la 2e partie.</div>':'')+
-        (same?'':R('PAF 1 recommandée',fmt(rec))+R('PAF 2 (le 10)',fmt(Math.round((FYd.due-rec)*100)/100))+R('Reste à vivre à l’envoi avec cette PAF 1',fmt(rRec),rRec<tgt-0.005?'neg':'pos'))+
-        '<div style="display:flex;gap:8px;margin:6px 0 0">'+(same?'':'<button class="btn mini" data-act="pafrec" data-v="'+rec+'">Valider PAF 1 à '+fmt(rec)+'</button>')+(SSv.fix1?'<button class="btn mini" data-act="pafrecx">Rétablir par défaut</button>':'')+'</div>'+
-        (SSv.fix1?'<div class="small muted" style="margin-top:4px">✓ Appliquée au foyer : Linda voit la PAF 1 à '+fmt(cur)+' et la PAF 2 à '+fmt(SSv.second)+'.</div>':'')}
-    var SIM='<section class="card"><h2>Simulation · après les charges fixes</h2>'+(balS==null?'<div class="empty">Solde SG indisponible.</div>':
-        '<div class="big '+(simR<0?'neg':'pos')+'" style="font-size:30px">'+fmt(simR)+'</div><div class="small muted" style="margin:2px 0 8px">il te restera une fois toutes les charges fixes passées</div>'+
-        R('Solde actuel SG',fmt(balS))+
-        R('+ Revenus à venir',fmt(toCome))+(habI>0?'<div class="small muted" style="margin:-2px 0 6px">Habituel '+fmt(habI)+(habSrc?' ('+habSrc+')':'')+' · déjà reçu '+fmt(rcvS)+'</div>':'<div class="small muted" style="margin:-2px 0 6px">Aucun revenu habituel connu : saisis-le dans « Revenus du mois » (onglet Fixe).</div>')+
-        R('− Charges fixes restantes',fmt(unpaid))+SUBx(fxL)+(othS>0?R('− Remboursements à régler',fmt(othS))+SUBx(othL):'')+PAFR+'<div class="small muted" style="margin-top:6px">Hors dépenses variables et enveloppes à venir.</div>')+'</section>';
+        cur=SSv.first,rCur=Math.round((balS+p1-cNP-prevG-othS-cur)*100)/100,rRec=Math.round((balS+p1-cNP-prevG-othS-rec)*100)/100,same=Math.abs(rec-cur)<0.5||rCur>=tgt-0.005,
+        okc=function(v){return v<tgt-0.005?'neg':'pos'};
+      PAFR='<div style="border-top:1px solid var(--line,rgba(255,255,255,.14));margin-top:14px;padding-top:12px"><h3 style="margin:0 0 4px;font-size:15px">Envoi de la PAF 1</h3>'+
+        '<div class="small muted" style="margin-bottom:8px">Combien veux-tu qu’il te reste au moment de la PAF 1 (avant le 10) ?</div>'+
+        '<div style="display:flex;gap:8px;align-items:center"><input class="num" inputmode="decimal" data-pet="1" value="'+tgt+'" style="width:90px" aria-label="Reste à vivre voulu"><span>€</span><button class="btn mini" data-act="pesim">Simuler</button></div>'+
+        (SSv.fix1?'<div class="note" style="margin-top:10px">✓ PAF 1 ajustée à <b>'+fmt(cur)+'</b> · PAF 2 (le 10) : <b>'+fmt(SSv.second)+'</b><br><span class="small muted">Visible par Linda. Il te reste '+fmt(rCur)+' à l’envoi de la PAF 1.</span><div style="margin-top:6px"><button class="btn mini" data-act="pafrecx">Rétablir par défaut</button></div></div>':'')+
+        (simOn&&!SSv.fix1?'<div style="margin-top:10px">'+R('PAF 1 actuelle',fmt(cur))+R('→ il te reste à l’envoi',fmt(rCur),okc(rCur))+
+          (rCur>=tgt-0.005?'<div class="small muted" style="margin:4px 0">Objectif atteint, rien à changer.</div>':
+            (av<0?'<div class="small" style="color:var(--warn);margin:6px 0">Même avec une PAF 1 à 0 €, il manque '+fmt(-av)+' : paie un remboursement après la 2e partie.</div>':'')+
+            R('PAF 1 recommandée',fmt(rec))+R('PAF 2 (le 10)',fmt(Math.round((FYd.due-rec)*100)/100))+R('→ il te reste à l’envoi',fmt(rRec),okc(rRec))+
+            '<div style="margin-top:8px"><button class="btn mini" data-act="pafrec" data-v="'+rec+'">Valider PAF 1 à '+fmt(rec)+'</button></div>')+'</div>':'')+'</div>'}
+    var SIM='<section class="card"><h2>Simulation du mois</h2>'+(balS==null?'<div class="empty">Solde SG indisponible.</div>':
+        '<div class="big '+(simR<0?'neg':'pos')+'" style="font-size:30px">'+fmt(simR)+'</div><div class="small muted" style="margin:2px 0 10px">reste après tous les revenus à venir et toutes les sorties (charges fixes + remboursements)</div>'+
+        R('Solde SG actuel',fmt(balS))+
+        R('+ Revenus à venir',fmt(toCome))+(habI>0?'<div class="small muted" style="margin:-2px 0 8px">Habituel '+fmt(habI)+(habSrc?' ('+habSrc+')':'')+' · déjà reçu '+fmt(rcvS)+'</div>':'<div class="small muted" style="margin:-2px 0 8px">Aucun revenu habituel connu : saisis-le dans « Revenus du mois » (onglet Fixe).</div>')+
+        RD('− Charges fixes restantes',fmt(unpaid),fxL)+(othS>0?RD('− Remboursements à régler',fmt(othS),othL):'')+PAFR+'<div class="small muted" style="margin-top:10px">Hors dépenses variables et enveloppes à venir.</div>')+'</section>';
     h+=PD.hero+PD.al+RINGS+SIM+(FY.has?'':'<div class="note warn">Aucune donnée du budget foyer pour ce mois : la PAF attendue ci-dessous n’est pas fiable.</div>')+
       '<section class="card"><h2>PAF · '+esc(ymLabel(ym))+'</h2>'+R('Attendue (onglet PAF du foyer)',fmt(due))+'<div class="small muted" style="margin:-2px 0 6px">1er du mois '+fmt(FY.first)+' · le 10 '+fmt(FY.second)+(FY.known?'':' · revenus non renseignés (50/50)')+'</div>'+R('Virée depuis la SG',fmt(pafS))+
       R('Écart SG − attendue',G(-gap),Math.abs(gap)<0.015?'pos':'neg')+'</section>';
