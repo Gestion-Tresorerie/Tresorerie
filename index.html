@@ -1917,6 +1917,7 @@ function peBackfill(){var D=pe.doc.data,cnt={},ch=false;
   if(ch){pe.doc.ts=Date.now();peStore()}}
 function peRuled(t){var k=peKey(t.label);return !!(k&&pe.doc.data.rules&&pe.doc.data.rules[k])}
 function peMonth(){return (pe.tx||[]).filter(function(t){return !t.pending&&peMk(t)===ym})}
+function pePrevGap(){var cur=ym,pm=shiftYm(cur,-1),g=0;try{ym=pm;var F=peFoy();if(F.has&&F.due>0){var sent=sum((pe.tx||[]).filter(function(t){var c=peCat(t);return !t.pending&&t.amount<0&&peMk(t)===pm&&peIsF(c)&&c!=='Foyer·Charge'&&c!=='Foyer·Extra'}),function(t){return Math.abs(t.amount)});g=Math.max(0,Math.round((F.due-sent)*100)/100)}}catch(e){g=0}finally{ym=cur}return g}
 function peFoy(){var m0=state.months[ym],mm=getV(ym),c=calc(mm),S=c.S,i=state.config.contributors.indexOf('Hasina');i=i<=0?0:1;
   var has=!!m0&&(((m0.credits||[]).length)||((m0.fixed||[]).length)),r=function(v){return Math.round(v*100)/100},
     got=sum((mm.credits||[]).filter(function(x){return (x.kind||/paf|solde|particip/i.test(x.label||''))&&x.who==='Hasina'&&x.done}),function(x){return act(x,S)});
@@ -1960,7 +1961,7 @@ function peDash(c){var h='',fe=function(v){return fmt(v)},ML=function(m){return 
   /* hero */
   h+='<section class="card pd-hero"><div class="small muted">Reste à vivre · '+esc(ymLabel(ym))+'</div><div class="big '+(c.reste<0?'neg':'pos')+'" style="font-size:34px">'+fe(c.reste)+'</div>'+
     '<div class="pd-gauge"><div class="bar'+(pct>100?' over':'')+'"><i style="width:'+Math.min(100,pct)+'%"></i></div><div class="small muted" style="margin-top:4px">'+pct+' % des revenus consommés · '+fe(used)+' sur '+fe(c.inc)+'</div></div>'+
-    (c.pafLeft>0?'<div class="small" style="margin-top:6px;color:var(--warn)">Déduit : '+fe(c.pafLeft)+' de PAF pas encore virée (attendue '+fe(c.FY.due)+' · virée '+fe(c.foyP)+')</div>':'')+
+    (c.pafLeft>0?'<div class="small" style="margin-top:6px;color:var(--warn)">Déduit : '+fe(c.pafLeft)+' de PAF pas encore virée (attendue '+fe(c.FY.due)+' · virée '+fe(c.foyP)+(c.prevG>0?' · dont '+fe(c.prevG)+' de reliquat du mois précédent':'')+')</div>':'')+
     '<div class="small muted" style="margin-top:6px">Période : du '+esc(c.PP.from.split('-').reverse().join('/'))+(c.PP.auto?' (1er salaire)':'')+' au '+(c.PP.to?esc(c.PP.to.split('-').reverse().join('/')):'prochain salaire')+'</div>'+
     (live&&left>0?'<div class="pd-pace"><div><b>'+(c.reste>0?fe(Math.round(c.reste/left*100)/100):'0,00 €')+'</b><span>possibles / jour</span></div><div><b>'+left+' j</b><span>restants</span></div><div><b>'+fe(Math.round(c.vr/Math.max(1,elapsed)*100)/100)+'</b><span>dépensés / jour</span></div></div>':'')+'</section>';
   var hero=h;h='';
@@ -2089,7 +2090,7 @@ function vPerso(M){
     inc=rcv.length?rcvS:Math.round(sum(D.incomes,function(x){return num(x.amount)})*100)/100,fix=Math.round(sum(D.fixed,function(x){return num(x.amount)})*100)/100,
     deb=T.filter(function(t){return t.amount<0}),by={},foy=0,vr=0,todo=0,fixT=0,foyP=0,foyC=0,foyE=0;
   deb.forEach(function(t){var c=peCat(t),a=Math.abs(t.amount);by[c]=(by[c]||0)+a;if(peIsF(c)){foy+=a;if(c==='Foyer·Charge')foyC+=a;else if(c==='Foyer·Extra')foyE+=a;else foyP+=a}else if(c==='Fixe'||c==='Abonnements')fixT+=a;else if(c!=='Ignorer'&&c!=='Revenu')vr+=a;if(!pe.doc.data.tx[t.id]&&!peRuled(t))todo++});
-  foy=Math.round(foy*100)/100;vr=Math.round(vr*100)/100;fixT=Math.round(fixT*100)/100;var FMv=peFixMap();fix=Math.round((fixT+sum(peFxIn().filter(function(x){return !D.off[ym+':'+x.id]&&!FMv[x.id]}),function(x){return num(x.amount)}))*100)/100;var FYd=peFoy(),pafLeft=(FYd.has&&FYd.due>0)?Math.max(0,Math.round((FYd.due-foyP)*100)/100):0,reste=Math.round((inc-fix-foy-vr-pafLeft)*100)/100;
+  foy=Math.round(foy*100)/100;vr=Math.round(vr*100)/100;fixT=Math.round(fixT*100)/100;var FMv=peFixMap();fix=Math.round((fixT+sum(peFxIn().filter(function(x){return !D.off[ym+':'+x.id]&&!FMv[x.id]}),function(x){return num(x.amount)}))*100)/100;var FYd=peFoy(),prevG=pePrevGap(),pafLeft=Math.round((((FYd.has&&FYd.due>0)?Math.max(0,Math.round((FYd.due-foyP)*100)/100):0)+prevG)*100)/100,reste=Math.round((inc-fix-foy-vr-pafLeft)*100)/100;
   var vu=st&&st.valid_until?new Date(st.valid_until):null,days=vu?Math.ceil((vu-new Date())/864e5):null,warn=st&&st.linked&&(st.expired||(days!=null&&days<=10));
   if(M==='syn')h+=peTile(st,T,days,warn);
   if(pe.histFb)h+='<div class="note warn">La banque refuse l’historique demandé : opérations limitées à 90 jours (depuis le '+esc(pe.hist||'')+').</div>';
@@ -2097,7 +2098,7 @@ function vPerso(M){
   var PP=pePeriod(ym);
   if(sub==='syn'){
     var FMa=peFixMap(),unpaid=Math.round(sum(peFxIn().filter(function(x){return !D.off[ym+':'+x.id]&&!FMa[x.id]&&!D.paid[ym+':'+x.id]}),function(x){return num(x.amount)})*100)/100,
-      pafD=(FYd.has&&FYd.due>0)?FYd.due:0,fixR=Math.round((fix+pafD)*100)/100;unpaid=Math.round((unpaid+pafLeft)*100)/100;
+      pafD=(FYd.has&&FYd.due>0)?FYd.due:0,fixR=Math.round((fix+pafD+prevG)*100)/100;unpaid=Math.round((unpaid+pafLeft)*100)/100;
     var paidF=Math.round(Math.max(0,fixR-unpaid)*100)/100,fp=fixR>0?paidF/fixR*100:0,fk=(fixR>0&&unpaid<0.005)?'g':'o',
       RS=peRestoStat(),rB=RS.B,rk=rB>0?(((rB-RS.S)/rB*100>=75)?'g':(((rB-RS.S)/rB*100>=25)?'o':'r')):'g',
       eB=Math.round(sum(PE_CATS,function(k){return num(D.env[k])})*100)/100,eS=Math.round(sum(PE_CATS.filter(function(k){return num(D.env[k])>0}),function(k){return by[k]||0})*100)/100,
@@ -2108,7 +2109,7 @@ function vPerso(M){
     var FY=peFoy(),due=FY.due,pafS=Math.round(foyP*100)/100,gap=Math.round((due-pafS)*100)/100,gap2=Math.round((FY.got-pafS)*100)/100,fl=deb.filter(function(t){return peIsF(peCat(t))}),
       R=function(l,v,cls){return '<div class="line"><span>'+l+'</span><span class="n '+(cls||'')+'">'+v+'</span></div>'},
       G=function(g){return Math.abs(g)<0.015?'0,00 €':sgn(g)};
-    var PD=peDash({inc:inc,fix:fix,foy:foy,vr:vr,reste:reste,pafLeft:pafLeft,by:by,deb:deb,todo:todo,foyP:foyP,PP:PP,D:D,FY:peFoy(),foyCE:Math.round((foyC+foyE)*100)/100});
+    var PD=peDash({inc:inc,fix:fix,foy:foy,vr:vr,reste:reste,pafLeft:pafLeft,prevG:prevG,by:by,deb:deb,todo:todo,foyP:foyP,PP:PP,D:D,FY:peFoy(),foyCE:Math.round((foyC+foyE)*100)/100});
     var OTH='<section class="card"><h2>Autres virements vers le joint</h2>'+R('Charges fixes du foyer',fmt(Math.round(foyC*100)/100))+R('Extras du foyer',fmt(Math.round(foyE*100)/100))+'<p class="small muted" style="margin:8px 0 0">Total versé au foyer : '+fmt(foy)+'</p></section>';
     var planI=Math.round(sum(D.incomes,function(x){return num(x.amount)})*100)/100,habI=planI,habSrc='revenus prévus';
     if(!(habI>0)){var hv=[1,2,3].map(function(k){var a=peAgg(shiftYm(ym,-k));return a.has&&a.inc>0?a.inc:null}).filter(function(v){return v!=null});if(hv.length){habI=Math.round(sum(hv,function(v){return v})/hv.length*100)/100;habSrc='moyenne des '+hv.length+' mois précédents'}else habSrc=''}
