@@ -764,19 +764,20 @@ function vRev(m,c){
   var rows=m.credits.map(function(x){
     var due=eff(x,c.S),val=x.kind?act(x,c.S):(x.done?x.actual:x.planned);
     var dv=x.kind&&x.done?val-due:0;
-    var sub=esc(x.who||'Autre')+(x.kind?' · dû '+fmt(due):'')+(Math.abs(dv)>=0.5?' · <span class="'+(dv>0?'pos':'neg')+'">'+sgn(dv)+'</span>':'');
+    var sub=esc(x.who||'Autre')+(x.kind?' · dû '+fmt(due):'')+(Math.abs(dv)>=0.5?' · <span class="'+(dv>0?'pos':'neg')+'">'+sgn(dv)+(dv>0?' versé en plus':' restant')+'</span>':'');
     var lkS='';if(x.bank&&!x.kind){var pm0=shiftYm(ym,-1),o0='';
       m.credits.forEach(function(y){if(y.kind&&y.id!==x.id)o0+='<option value="'+ym+'|'+y.id+'">'+esc(y.label)+' · dû '+fmt(eff(y,c.S))+(y.done?' (déjà reçu)':'')+'</option>'});
       try{(getV(pm0).credits||[]).forEach(function(y){if(y.kind)o0+='<option value="'+pm0+'|'+y.id+'">↩ '+esc(ymLabel(pm0))+' · '+esc(y.label)+(y.done?' (déjà reçu)':'')+'</option>'})}catch(e){}
       if(o0)lkS='<select data-crlink="'+x.id+'" aria-label="Relier à une PAF" style="grid-column:1/-1;margin:6px 0 2px;max-width:100%"><option value="">Relier à une PAF…</option>'+o0+'</select>'}
     return '<div class="row vr'+(x.done?' is-done':'')+'">'+
       '<label class="chk"><input type="checkbox" data-list="credits" data-id="'+x.id+'" data-f="done"'+(x.done?' checked':'')+' aria-label="Reçu"><span></span></label>'+
-      '<div class="t"><span class="nm">'+esc(x.label)+'</span><div class="tags"><span class="tag">'+esc(x.who||'Autre')+'</span>'+(x.kind?'<span class="tag">dû '+fmt(due)+'</span>':'')+(Math.abs(dv)>=0.5?'<span class="tag '+(dv>0?'tg':'tb')+'">'+sgn(dv)+'</span>':'')+'</div></div>'+
+      '<div class="t"><span class="nm">'+esc(x.label)+'</span><div class="tags"><span class="tag">'+esc(x.who||'Autre')+'</span>'+(x.kind?'<span class="tag">dû '+fmt(due)+'</span>':'')+(Math.abs(dv)>=0.5?'<span class="tag '+(dv>0?'tg':'tb')+'">'+sgn(dv)+(dv>0?' versé en plus':' restant')+'</span>':'')+'</div></div>'+
       '<input class="num" inputmode="decimal" data-list="credits" data-id="'+x.id+'" data-f="amount" value="'+inp(val)+'"'+((x.kind&&!x.done)?' disabled':'')+' aria-label="Montant">'+
       '<button class="x" data-act="del" data-list="credits" data-id="'+x.id+'" aria-label="Supprimer">×</button>'+lkS+'</div>';
   }).join('');
   var opts=who(m).map(function(w){return '<option>'+esc(w)+'</option>'}).join('');
-  return vShare(m,c,true)+'<section class="card"><h2>Versements du mois</h2>'+
+  var exN='';try{var pm1=shiftYm(ym,-1),pv=getV(pm1),pS=calc(pv).S;(pv.credits||[]).forEach(function(y){if(!y.kind||!y.done)return;var d1=Math.round((act(y,pS)-eff(y,pS))*100)/100;if(d1>=0.5)exN+='<div class="small" style="margin:0 0 6px;color:var(--warn)">↩ '+esc(ymLabel(pm1))+' · '+esc(y.label)+' : '+fmt(act(y,pS))+' versés pour '+fmt(eff(y,pS))+' attendus ('+sgn(d1)+' en plus)</div>'})}catch(e){}
+  return vShare(m,c,true)+'<section class="card"><h2>Versements du mois</h2>'+exN+
     (rows?'<p class="small muted" style="margin:0 0 4px">Coche = reçu · le montant est modifiable</p>'+rows:'<div class="empty">Aucun versement. Ajoutes-en un ci-dessous.</div>')+
     '<div class="line"><b>Total reçu</b><span class="n"><b>'+fmt(c.creditsReal)+'</b> <span class="muted">/ '+fmt(c.creditsPlanned)+'</span></span></div></section>'+
     (function(){var cn=state.config.contributors,ov=!!(m.incomes&&m.incomes.length===2),mi=ov?m.incomes:state.config.incomes;
