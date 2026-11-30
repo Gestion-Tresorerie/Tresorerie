@@ -1913,7 +1913,7 @@ function peGuess(t){var L=String(t.label||'').toUpperCase();
 function peKey(l){var w=String(l||'').toUpperCase().replace(/REF\s*:.*$/,'').replace(/[0-9]+[A-Z]?/g,' ').replace(/[^A-ZÀ-Ý ]/g,' ').split(/\s+/).filter(function(x){return x.length>2&&!/^(VIR|RECU|EMIS|CB|PRLV|DE|LE|DU|PAR|EUR|CARTE|PAIEMENT)$/.test(x)});return w.slice(0,3).join(' ')}
 function peCat(t){var D=pe.doc.data,o=D.tx[t.id];if(o&&o.cat)return o.cat;var k=peKey(t.label),r=k&&D.rules&&D.rules[k];if(r&&((r==='Revenu')===(t.amount>0)||t.amount<0))return r;return peGuess(t)}
 function peStarts(){if(pe._sk===pe.tx&&pe._sv===pe.doc.ts)return pe._ss;var S={};
-  var C={};(pe.tx||[]).forEach(function(t){if(!(t.amount>0)||t.pending||peCat(t)!=='Revenu')return;var d=String(t.date||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||+d.slice(8,10)<20)return;var m=shiftYm(d.slice(0,7),1);(C[m]=C[m]||[]).push({d:d,a:t.amount})});
+  var C={};(pe.tx||[]).forEach(function(t){if(!(t.amount>0)||peCat(t)!=='Revenu')return;var d=String(t.date||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||+d.slice(8,10)<20)return;var m=shiftYm(d.slice(0,7),1);(C[m]=C[m]||[]).push({d:d,a:t.amount})});
   Object.keys(C).forEach(function(m){var mx=Math.max.apply(null,C[m].map(function(x){return x.a}));C[m].forEach(function(x){if(x.a>=mx*0.6&&(!S[m]||x.d<S[m]))S[m]=x.d})});
   pe._sk=pe.tx;pe._sv=pe.doc.ts;pe._ss=S;return S}
 function peMk(t){var d=String(t.date||'').slice(0,10),b=d.slice(0,7);if(!/^\d{4}-\d{2}$/.test(b))return b;var n=shiftYm(b,1),S=peStarts();return ((S[n]&&d>=S[n])||(t.amount>0&&+d.slice(8,10)>=25))?n:b}
@@ -1923,7 +1923,7 @@ function peBackfill(){var D=pe.doc.data,cnt={},ch=false;
   Object.keys(cnt).forEach(function(k){if(D.rules[k])return;var b=null,m=0;Object.keys(cnt[k]).forEach(function(c){if(cnt[k][c]>m){m=cnt[k][c];b=c}});if(b){D.rules[k]=b;ch=true}});
   if(ch){pe.doc.ts=Date.now();peStore()}}
 function peRuled(t){var k=peKey(t.label);return !!(k&&pe.doc.data.rules&&pe.doc.data.rules[k])}
-function peMonth(){return (pe.tx||[]).filter(function(t){return !t.pending&&peMk(t)===ym})}
+function peMonth(){return (pe.tx||[]).filter(function(t){return (!t.pending||t.amount>0)&&peMk(t)===ym})}
 function pePrevGap(){var cur=ym,pm=shiftYm(cur,-1),g=0;try{ym=pm;var F=peFoy();if(F.has&&F.due>0){var sent=sum((pe.tx||[]).filter(function(t){var c=peCat(t);return !t.pending&&t.amount<0&&peMk(t)===pm&&peIsF(c)&&c!=='Foyer·Charge'&&c!=='Foyer·Extra'}),function(t){return Math.abs(t.amount)});g=Math.max(0,Math.round((F.due-sent)*100)/100)}}catch(e){g=0}finally{ym=cur}return g}
 function peFoy(){var m0=state.months[ym],mm=getV(ym),c=calc(mm),S=c.S,i=state.config.contributors.indexOf('Hasina');i=i<=0?0:1;
   var has=!!m0&&(((m0.credits||[]).length)||((m0.fixed||[]).length)),r=function(v){return Math.round(v*100)/100},
@@ -1948,7 +1948,7 @@ function peOthCard(FY,sent){if(!FY.oth.length)return '';var paid=Math.round((FY.
     '<div class="line"><span>Virements foyer SG (charges + extras)</span><span class="n">'+fmt(sent)+'</span></div></section>'}
 function peSegs(){var L=[['apercu','Aperçu'],['ops','Opérations'],['budget','Budget'],['foyer','Foyer'],['compte','Compte']];
   return '<div class="pseg" role="tablist">'+L.map(function(x){return '<button type="button" role="tab" data-pe="sub" data-v="'+x[0]+'" aria-selected="'+(pe.sub===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'}
-function peAgg(m){var D=pe.doc.data,T=(pe.tx||[]).filter(function(t){return !t.pending&&peMk(t)===m}),rc=T.filter(function(t){return t.amount>0&&peCat(t)==='Revenu'}),
+function peAgg(m){var D=pe.doc.data,T=(pe.tx||[]).filter(function(t){return (!t.pending||t.amount>0)&&peMk(t)===m}),rc=T.filter(function(t){return t.amount>0&&peCat(t)==='Revenu'}),
   r2=function(v){return Math.round(v*100)/100},inc=rc.length?r2(sum(rc,function(t){return t.amount})):r2(sum(D.incomes,function(x){return num(x.amount)})),fx=0,foy=0,vr=0;
   T.forEach(function(t){if(t.amount>=0)return;var c=peCat(t),a=-t.amount;if(peIsF(c))foy+=a;else if(c==='Fixe'||c==='Abonnements')fx+=a;else if(c!=='Ignorer'&&c!=='Revenu')vr+=a});
   fx=r2(fx);if(!(fx>0))fx=r2(sum(peFxIn(),function(x){return num(x.amount)}));foy=r2(foy);vr=r2(vr);
@@ -2125,7 +2125,7 @@ function vPerso(M){
     var OTH='<section class="card"><h2>Autres virements vers le joint</h2>'+R('Charges fixes du foyer',fmt(Math.round(foyC*100)/100))+R('Extras du foyer',fmt(Math.round(foyE*100)/100))+'<p class="small muted" style="margin:8px 0 0">Total versé au foyer : '+fmt(foy)+'</p></section>';
     var planI=Math.round(sum(D.incomes,function(x){return num(x.amount)})*100)/100,habI=planI,habSrc='revenus prévus',hIx=state.config.contributors.indexOf('Hasina'),foI=num(calc(getV(ym)).S.income[hIx<=0?0:1]);if(foI>0){habI=foI;habSrc='revenu net du foyer'}
     if(!(habI>0)){var hv=[1,2,3].map(function(k){var a=peAgg(shiftYm(ym,-k));return a.has&&a.inc>0?a.inc:null}).filter(function(v){return v!=null});if(hv.length){habI=Math.round(sum(hv,function(v){return v})/hv.length*100)/100;habSrc='moyenne des '+hv.length+' mois précédents'}else habSrc=''}
-    var toCome=Math.max(0,Math.round((habI-rcvS)*100)/100),balS=pe.bal&&pe.bal.amount!=null?num(pe.bal.amount):null,othS=FYd.othDone>0.005?FYd.othDone:0,SSv=calc(getV(ym)).S,sf=state.config.contributors.indexOf('Hasina')<=0?num(SSv.salFirst):0,p1=Math.min(toCome,Math.max(0,sf-rcvS)),p2=Math.max(0,toCome-p1),SUBx=function(L){return L.length?'<div class="small muted" style="margin:-2px 0 6px;padding-left:10px">'+L.map(function(x){return esc(x.l)+' · '+fmt(x.a)}).join('<br>')+'</div>':''},
+    var toCome=Math.max(0,Math.round((habI-rcvS)*100)/100),balS=pe.bal&&pe.bal.amount!=null?Math.round((num(pe.bal.amount)+(/^(ITAV|CLAV|XPCD)$/.test(String(pe.bal.type||'').toUpperCase())?0:sum(T.filter(function(t){return t.pending&&t.amount>0}),function(t){return t.amount})))*100)/100:null,othS=FYd.othDone>0.005?FYd.othDone:0,SSv=calc(getV(ym)).S,sf=state.config.contributors.indexOf('Hasina')<=0?num(SSv.salFirst):0,p1=Math.min(toCome,Math.max(0,sf-rcvS)),p2=Math.max(0,toCome-p1),SUBx=function(L){return L.length?'<div class="small muted" style="margin:-2px 0 6px;padding-left:10px">'+L.map(function(x){return esc(x.l)+' · '+fmt(x.a)}).join('<br>')+'</div>':''},
       fxL=peFxIn().filter(function(x){return !D.off[ym+':'+x.id]&&!FMa[x.id]&&!D.paid[ym+':'+x.id]&&num(x.amount)>0}).map(function(x){return {l:x.label||'Charge fixe',a:num(x.amount)}}),
       pafC=Math.round((pafLeft-prevG)*100)/100;if(pafC>0.005)fxL.push({l:'PAF Fortuneo (mois en cours)',a:pafC});if(prevG>0.005)fxL.push({l:'PAF – reliquat '+ymLabel(shiftYm(ym,-1)),a:prevG});
     var othL=FYd.oth.filter(function(x){return !x.done}).map(function(x){var mo=String(x.date||'').slice(0,7);return {l:(x.label||x.kind)+' ('+x.kind+(mo&&mo<ym?', reporté de '+ymLabel(mo):'')+')',a:x.amt}}),
