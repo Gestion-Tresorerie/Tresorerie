@@ -1192,12 +1192,13 @@ function vBank(){
   h+=bkFresh();
   if(bank.sum&&(bank.sum.ticked||bank.sum.pafs||bank.sum.credits||bank.sum.extras))h+='<div class="note">Synchro : '+bank.sum.ticked+' charge(s) cochée(s), '+bank.sum.pafs+' PAF reçue(s), '+bank.sum.credits+' autre(s) crédit(s) et '+bank.sum.extras+' dépense(s) ajoutés.</div>';
   if(bank.tx){
-    var end=ym+'-31',list=bank.tx.filter(function(t){return t.date&&bkMonthKey(t)===ym});
-    var tin=sum(list,function(t){return t.amount>0?t.amount:0}),tout=sum(list,function(t){return t.amount<0?-t.amount:0});
+    var end=ym+'-31',tdy=new Date().toISOString().slice(0,10),dt=function(t){return String(t.date||(t.pending?tdy:'')).slice(0,10)},
+      list=bank.tx.filter(function(t){var d=dt(t);return d&&(d.slice(0,7)===ym||bkMonthKey(t)===ym)}),mine=list.filter(function(t){return bkMonthKey({date:dt(t),amount:t.amount,label:t.label})===ym});
+    var tin=sum(mine,function(t){return t.amount>0?t.amount:0}),tout=sum(mine,function(t){return t.amount<0?-t.amount:0});
     var f=bank.f||'all';
     var fl=list.filter(function(t){var c=bkClassify(t);return f==='all'||(f==='fix'&&c.k==='fixed')||(f==='ex'&&c.k==='extra')||(f==='other'&&c.k==='extra'&&c.cat==='Autre')||(f==='in'&&t.amount>0)});
     var seg=[['all','Tout'],['fix','Charges'],['ex','Dépenses'],['other','À classer'],['in','Entrées']].map(function(x){return '<button class="chip seg'+(f===x[0]?' on':'')+'" data-bank="filter" data-v="'+x[0]+'">'+x[1]+'</button>'}).join('');
-    var days={},order=[];fl.forEach(function(t){if(!days[t.date]){days[t.date]=[];order.push(t.date)}days[t.date].push(t)});order.sort().reverse();
+    var days={},order=[];fl.forEach(function(t){var d=dt(t);if(!days[d]){days[d]=[];order.push(d)}days[d].push(t)});order.sort().reverse();
     var body=order.map(function(d){var dl=new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
       return '<div class="day">'+esc(dl)+'</div>'+days[d].map(function(t){return '<div class="line tx"><span class="t"><span class="nm">'+esc(bkTitle(t))+'</span><span class="tags">'+bkChip(t)+'</span></span><span class="n '+(t.amount>=0?'pos':'neg')+'">'+sgn(t.amount)+'</span></div>'}).join('')}).join('');
     h+='<div class="grid2"><div class="kpi"><div class="l">Entrées</div><div class="v pos">'+fmt(tin)+'</div></div><div class="kpi"><div class="l">Sorties</div><div class="v neg">'+fmt(tout)+'</div></div></div>'+
