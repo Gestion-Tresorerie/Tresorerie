@@ -665,7 +665,7 @@ function balNow(){
   var P=(bank.tx||[]).filter(function(t){if(!t.pending||!t.amount)return false;
     for(var k=0;k<Bk.length;k++){if(!usedB[k]&&Math.abs(Bk[k].amount-t.amount)<0.015&&String(Bk[k].date)>=String(t.date)&&dd(Bk[k].date,t.date)<=5){usedB[k]=1;return false}}return true}),
     pend=Math.round(sum(P,function(t){return num(t.amount)})*100)/100,inc=avail?0:pend;
-  var uns=0,un=0;try{var td=new Date().toISOString().slice(0,10),cm=bkMonthKey({date:td,amount:-1,label:''})||ym,used={},Pn=P.filter(function(t){return t.amount<0});
+  var uns=0,un=0;try{var td=new Date().toISOString().slice(0,10),cm=bkMonthKey({date:td,amount:0,label:''})||ym,used={},Pn=P.filter(function(t){return t.amount<0});
     (getV(cm).fixed||[]).forEach(function(x){if(!x.paid||x.bank||x.off)return;var am=num(x.actual!=null?x.actual:x.planned);if(!(am>0))return;
       for(var k=0;k<Pn.length;k++){if(!used[k]&&Math.abs(Math.abs(Pn[k].amount)-am)<0.015){used[k]=1;return}}uns+=am;un++})}catch(e){uns=0;un=0}
   uns=Math.round(uns*100)/100;
@@ -1359,6 +1359,7 @@ function bkMonthKey(t){
   var d=t.date||'',base=d.slice(0,7);if(!/^\d{4}-\d{2}$/.test(base))return null;
   var L=bkNorm(t.label),m=/\b(JANV(?:IER)?|FEV(?:R(?:IER)?)?|MARS|AVR(?:IL)?|MAI|JUIN|JUIL(?:LET)?|AOUT|SEPT(?:EMBRE)?|OCT(?:T|OBRE)?|NOV(?:EMBRE)?|DEC(?:EMBRE)?)\b/.exec(L);
   if(!m){if(t.amount>0&&/\bPAF\b/.test(L)&&+d.slice(8,10)>=25)return shiftYm(base,1);
+    if(t.amount<0&&+d.slice(8,10)>=28)return shiftYm(base,1);
     if(+d.slice(8,10)>=20&&!(t.amount<0&&bkClassify(t).k==='fixed')){var nx=bkPafStart(shiftYm(base,1));if(nx&&d.slice(0,10)>=nx)return shiftYm(base,1)}
     return base}
   var mo=BK_MONTHS[m[1]],by=+base.slice(0,4),bm=+base.slice(5,7),y=by;
