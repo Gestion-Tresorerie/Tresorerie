@@ -661,12 +661,15 @@ function ringTile(label,p,k,tab,val,tot,sub,vcol,rst,rvl){var nf=function(v){ret
 function balNow(){
   var b=!col&&bank.bal;if(!b)return null;
   var T=String(b.type||'').toUpperCase(),avail=/^(ITAV|CLAV|XPCD)$/.test(T);
-  var P=(bank.tx||[]).filter(function(t){return t.pending&&t.amount}),pend=Math.round(sum(P,function(t){return num(t.amount)})*100)/100;
+  var Bk=(bank.tx||[]).filter(function(t){return !t.pending&&t.amount&&t.date}),usedB={},dd=function(a,c){return Math.abs((new Date(String(a).slice(0,10))-new Date(String(c).slice(0,10)))/864e5)};
+  var P=(bank.tx||[]).filter(function(t){if(!t.pending||!t.amount)return false;
+    for(var k=0;k<Bk.length;k++){if(!usedB[k]&&Math.abs(Bk[k].amount-t.amount)<0.015&&String(Bk[k].date)>=String(t.date)&&dd(Bk[k].date,t.date)<=5){usedB[k]=1;return false}}return true}),
+    pend=Math.round(sum(P,function(t){return num(t.amount)})*100)/100,inc=avail?0:pend;
   var uns=0,un=0;try{var td=new Date().toISOString().slice(0,10),cm=bkMonthKey({date:td,amount:-1,label:''})||ym,used={},Pn=P.filter(function(t){return t.amount<0});
     (getV(cm).fixed||[]).forEach(function(x){if(!x.paid||x.bank||x.off)return;var am=num(x.actual!=null?x.actual:x.planned);if(!(am>0))return;
       for(var k=0;k<Pn.length;k++){if(!used[k]&&Math.abs(Math.abs(Pn[k].amount)-am)<0.015){used[k]=1;return}}uns+=am;un++})}catch(e){uns=0;un=0}
   uns=Math.round(uns*100)/100;
-  return {amount:Math.round((b.amount+pend-uns)*100)/100,booked:b.amount,pend:pend,n:P.length,uns:uns,un:un,avail:avail,date:b.date,at:b.at};
+  return {amount:Math.round((b.amount+inc-uns)*100)/100,inc:inc,type:T,booked:b.amount,pend:pend,n:P.length,uns:uns,un:un,avail:avail,date:b.date,at:b.at};
 }
 function balSpark(){
   var b=balNow();if(!b||!bank.tx||!bank.tx.length)return '';
@@ -719,7 +722,8 @@ function fgTile(){
   h+='<div style="position:relative;margin-top:20px;display:flex;align-items:flex-end;justify-content:space-between;gap:10px"><div><div style="font-size:11.5px;color:rgba(255,255,255,.85);letter-spacing:.07em;text-transform:uppercase">Solde disponible</div>'+
     '<div style="font-family:var(--mono);font-size:36px;font-weight:600;letter-spacing:-.03em;line-height:1.1;color:'+(b.amount<0?'#ff6b6b':'#6ee7b7')+'">'+esc(big)+'<span style="font-size:21px;color:'+(b.amount<0?'rgba(255,107,107,.8)':'rgba(110,231,183,.8)')+'">'+esc(dec)+'</span></div>'+(b.amount<0?'<div style="font-size:11.5px;color:rgba(255,255,255,.7);margin-top:3px">Solde réel '+esc(sgn(b.amount))+' · découvert 200 €</div>':'')+'</div>'+
     (false?'<div style="text-align:right;padding-bottom:6px"><div style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:#fff;padding:4px 10px;border-radius:99px;background:'+(w7<0?'linear-gradient(135deg,rgba(255,107,107,.92),rgba(224,36,94,.92))':'linear-gradient(135deg,rgba(16,185,129,.92),rgba(5,150,105,.92))')+'">'+(w7<0?'▼ ':'▲ ')+esc(fmt(Math.abs(w7)))+'</div><div style="font-size:11px;color:rgba(255,255,255,.74);margin-top:4px">sur 7 jours</div></div>':'')+'</div>';
-  if(b.n)h+='<div style="position:relative;margin-top:8px;font-size:12px;color:#fde68a">dont '+esc(sgn(b.pend))+' en attente ('+b.n+' op.) · avant attente '+esc(fmt(b.booked))+'</div>';
+  if(b.n)h+='<div style="position:relative;margin-top:8px;font-size:12px;color:#fde68a">'+(b.avail?'Solde bancaire déjà net des '+b.n+' op. en attente ('+esc(sgn(b.pend))+')':'dont '+esc(sgn(b.pend))+' en attente ('+b.n+' op.) · solde comptabilisé '+esc(fmt(b.booked)))+'</div>';
+  else h+='<div style="position:relative;margin-top:8px;font-size:12px;color:rgba(255,255,255,.7)">Aucune op. en attente renvoyée par la banque · solde '+esc(b.type||'?')+' '+esc(fmt(b.booked))+'</div>';
   if(b.un)h+='<div style="position:relative;margin-top:6px;font-size:12px;color:#fde68a">dont −'+esc(fmt(b.uns))+' de charges cochées pas encore vues par la banque ('+b.un+')</div>';
   if(false){
     h+='<svg viewBox="0 0 '+W+' '+Hc+'" width="100%" height="74" role="img" aria-label="Évolution du solde sur 30 jours" style="position:relative;display:block;margin-top:14px;overflow:visible"><defs><linearGradient id="fgLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a7f3d0"/><stop offset=".6" stop-color="#67e8f9"/><stop offset="1" stop-color="#fde68a"/></linearGradient><linearGradient id="fgFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>'+
