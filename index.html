@@ -1916,7 +1916,7 @@ function peStarts(){if(pe._sk===pe.tx&&pe._sv===pe.doc.ts)return pe._ss;var S={}
   var C={};(pe.tx||[]).forEach(function(t){if(!(t.amount>0)||t.pending||peCat(t)!=='Revenu')return;var d=String(t.date||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||+d.slice(8,10)<20)return;var m=shiftYm(d.slice(0,7),1);(C[m]=C[m]||[]).push({d:d,a:t.amount})});
   Object.keys(C).forEach(function(m){var mx=Math.max.apply(null,C[m].map(function(x){return x.a}));C[m].forEach(function(x){if(x.a>=mx*0.6&&(!S[m]||x.d<S[m]))S[m]=x.d})});
   pe._sk=pe.tx;pe._sv=pe.doc.ts;pe._ss=S;return S}
-function peMk(t){var d=String(t.date||'').slice(0,10),b=d.slice(0,7);if(!/^\d{4}-\d{2}$/.test(b))return b;var n=shiftYm(b,1),S=peStarts();return (S[n]&&d>=S[n])?n:b}
+function peMk(t){var d=String(t.date||'').slice(0,10),b=d.slice(0,7);if(!/^\d{4}-\d{2}$/.test(b))return b;var n=shiftYm(b,1),S=peStarts();return ((S[n]&&d>=S[n])||(t.amount>0&&+d.slice(8,10)>=25))?n:b}
 function pePeriod(m){var S=peStarts(),a=S[m]||(m+'-01'),nx=S[shiftYm(m,1)];return {from:a,to:nx?peDayShift(nx,-1):null,auto:!!S[m]}}
 function peBackfill(){var D=pe.doc.data,cnt={},ch=false;
   (pe.tx||[]).forEach(function(t){var o=D.tx[t.id];if(!o||!o.cat)return;var k=peKey(t.label);if(!k)return;(cnt[k]=cnt[k]||{})[o.cat]=(cnt[k][o.cat]||0)+1});
