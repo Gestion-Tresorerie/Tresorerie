@@ -1354,12 +1354,12 @@ var BK_PART={loyer:1},BK_BACK={};
 var BK_MONTHS={JANV:1,JANVIER:1,FEV:2,FEVR:2,FEVRIER:2,MARS:3,AVR:4,AVRIL:4,MAI:5,JUIN:6,JUIL:7,JUILLET:7,AOUT:8,SEPT:9,SEPTEMBRE:9,OCT:10,OCTT:10,OCTOBRE:10,NOV:11,NOVEMBRE:11,DEC:12,DECEMBRE:12};
 var _pafC={src:null,n:-1,l:[]};
 function bkPafStart(nm){
-  var tx=bank.tx||[];if(_pafC.src!==tx||_pafC.n!==tx.length){_pafC={src:tx,n:tx.length,l:tx.filter(function(t){return t.amount>0&&t.date&&/\bPAF\b|PARTICIP/.test(bkNorm(t.label))}).map(function(t){return String(t.date).slice(0,10)}).sort()}}
+  var tx=bank.tx||[];if(_pafC.src!==tx||_pafC.n!==tx.length){_pafC={src:tx,n:tx.length,l:tx.filter(function(t){return t.amount>0&&t.date&&(t.amount>=1250||/\bPAF\b|PARTICIP/.test(bkNorm(t.label)))}).map(function(t){return String(t.date).slice(0,10)}).sort()}}
   var pm=shiftYm(nm,-1);return _pafC.l.filter(function(d){return d>=pm+'-25'&&d<=nm+'-24'})[0]||null}
 function bkMonthKey(t){
   var d=t.date||'',base=d.slice(0,7);if(!/^\d{4}-\d{2}$/.test(base))return null;
   var L=bkNorm(t.label),m=/\b(JANV(?:IER)?|FEV(?:R(?:IER)?)?|MARS|AVR(?:IL)?|MAI|JUIN|JUIL(?:LET)?|AOUT|SEPT(?:EMBRE)?|OCT(?:T|OBRE)?|NOV(?:EMBRE)?|DEC(?:EMBRE)?)\b/.exec(L);
-  if(!m){if(t.amount>0&&/\bPAF\b/.test(L)&&+d.slice(8,10)>=25)return shiftYm(base,1);
+  if(!m){if(t.amount>0&&(t.amount>=1250||/\bPAF\b/.test(L))&&+d.slice(8,10)>=25)return shiftYm(base,1);
     if(t.amount<0&&+d.slice(8,10)>=28)return shiftYm(base,1);
     if(+d.slice(8,10)>=20&&!(t.amount<0&&bkClassify(t).k==='fixed')){var nx=bkPafStart(shiftYm(base,1));if(nx&&d.slice(0,10)>=nx)return shiftYm(base,1)}
     return base}
