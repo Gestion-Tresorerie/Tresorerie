@@ -765,11 +765,15 @@ function vRev(m,c){
     var due=eff(x,c.S),val=x.kind?act(x,c.S):(x.done?x.actual:x.planned);
     var dv=x.kind&&x.done?val-due:0;
     var sub=esc(x.who||'Autre')+(x.kind?' · dû '+fmt(due):'')+(Math.abs(dv)>=0.5?' · <span class="'+(dv>0?'pos':'neg')+'">'+sgn(dv)+'</span>':'');
+    var lkS='';if(x.bank&&!x.kind){var pm0=shiftYm(ym,-1),o0='';
+      m.credits.forEach(function(y){if(y.kind&&y.id!==x.id)o0+='<option value="'+ym+'|'+y.id+'">'+esc(y.label)+' · dû '+fmt(eff(y,c.S))+(y.done?' (déjà reçu)':'')+'</option>'});
+      try{(getV(pm0).credits||[]).forEach(function(y){if(y.kind)o0+='<option value="'+pm0+'|'+y.id+'">↩ '+esc(ymLabel(pm0))+' · '+esc(y.label)+(y.done?' (déjà reçu)':'')+'</option>'})}catch(e){}
+      if(o0)lkS='<select data-crlink="'+x.id+'" aria-label="Relier à une PAF" style="grid-column:1/-1;margin:6px 0 2px;max-width:100%"><option value="">Relier à une PAF…</option>'+o0+'</select>'}
     return '<div class="row vr'+(x.done?' is-done':'')+'">'+
       '<label class="chk"><input type="checkbox" data-list="credits" data-id="'+x.id+'" data-f="done"'+(x.done?' checked':'')+' aria-label="Reçu"><span></span></label>'+
       '<div class="t"><span class="nm">'+esc(x.label)+'</span><div class="tags"><span class="tag">'+esc(x.who||'Autre')+'</span>'+(x.kind?'<span class="tag">dû '+fmt(due)+'</span>':'')+(Math.abs(dv)>=0.5?'<span class="tag '+(dv>0?'tg':'tb')+'">'+sgn(dv)+'</span>':'')+'</div></div>'+
       '<input class="num" inputmode="decimal" data-list="credits" data-id="'+x.id+'" data-f="amount" value="'+inp(val)+'"'+((x.kind&&!x.done)?' disabled':'')+' aria-label="Montant">'+
-      '<button class="x" data-act="del" data-list="credits" data-id="'+x.id+'" aria-label="Supprimer">×</button></div>';
+      '<button class="x" data-act="del" data-list="credits" data-id="'+x.id+'" aria-label="Supprimer">×</button>'+lkS+'</div>';
   }).join('');
   var opts=who(m).map(function(w){return '<option>'+esc(w)+'</option>'}).join('');
   return vShare(m,c,true)+'<section class="card"><h2>Versements du mois</h2>'+
@@ -1647,6 +1651,12 @@ document.getElementById('drawer').addEventListener('click',function(e){if(e.targ
 document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false)})})();
 
 function findBy(arr,id){for(var i=0;i<arr.length;i++)if(arr[i].id===id)return arr[i];return null}
+document.addEventListener('change',function(e){var sl=e.target.closest&&e.target.closest('[data-crlink]');if(!sl||!sl.value)return;
+  var pr=sl.value.split('|'),cur=editM(ym),src=cur.credits.filter(function(y){return y.id===sl.dataset.crlink})[0],dm=editM(pr[0]),dst=(dm.credits||[]).filter(function(y){return y.id===pr[1]})[0];
+  if(!src||!dst)return;var amt=num(src.actual!=null?src.actual:src.planned);
+  if(dst.done)dst.actual=Math.round((num(dst.actual)+amt)*100)/100;else{dst.done=true;dst.actual=amt}
+  dst.bank=true;cur.credits=cur.credits.filter(function(y){return y!==src});
+  touch('m-'+pr[0]);commitM()});
 function commitM(){nsSync();touch('m-'+ym);render()}
 function nsSync(){
   var N=nsd(),led={},cc=false,mm={},ex={};
