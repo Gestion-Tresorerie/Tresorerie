@@ -1440,6 +1440,13 @@ function bkMigrate(){
       else hit=(m.credits||[]).filter(function(x){return !x.kind&&x.bank&&!(x.bks&&x.bks.length)&&x.label===String(t.label||'Crédit').slice(0,48)&&Math.abs(num(x.actual)-amt)<0.015})[0];
       if(hit){hit.bks=[t.id];T[key]=1}}});
   Object.keys(T).forEach(function(k){touch('m-'+k)});_asg=null}
+function bkHeal(){
+  if(!bank.tx||!bank.tx.length)return;var rnd=function(v){return Math.round(v*100)/100};
+  /* auto-réparation : une opération répartie pour plus que son montant (doublons de synchro) -> on retire les parts « dépense » en trop */
+  try{var I2=bkAsgIdx();bank.tx.forEach(function(t){var A=I2[t.id];if(!A||A.length<2||!t.amount||t.amount>0)return;if(A.some(function(y){return y.a==null}))return;
+    var amt=rnd(Math.abs(t.amount)),tot=rnd(sum(A,function(y){return y.a}));if(tot<=amt+0.015)return;
+    for(var i=A.length-1;i>=0&&tot>amt+0.015;i--){var y=A[i];if(y.k!=='extra')continue;var mx=editM(y.ym);mx.extras=mx.extras.filter(function(z){return z!==y.ref});mx.del=(mx.del||[]).concat([syKey(y.ref,'extras')]).slice(-300);touch('m-'+y.ym);tot=rnd(tot-y.a)}});_asg=null}catch(e){}
+}
 var bkS={id:null,mo:null,ty:null,who:null};
 function bkRelAlloc(t,a){
   var m=editM(a.ym),rl=function(v){return Math.round(v*100)/100};
@@ -1773,7 +1780,7 @@ function vNous(m,c,pg,noG){
 }
 var anLast={};
 function render(){
-  _asg=null;try{if(bank.tx)bkMigrate()}catch(e){}
+  _asg=null;try{if(bank.tx){bkMigrate();bkHeal()}}catch(e){}
   $('#month').textContent=ymLabel(ym);
   paintStatus();try{pePaint()}catch(e){}
   document.querySelectorAll('.tabbar button').forEach(function(b){b.setAttribute('aria-current',(b.dataset.tab===state.tab||(b.dataset.tab==='plus'&&['revenus','historique','modele','banque'].indexOf(state.tab)>=0))?'page':'false')});
