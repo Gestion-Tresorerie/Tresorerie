@@ -1441,6 +1441,13 @@ function bkMigrate(){
       else hit=(m.credits||[]).filter(function(x){return !x.kind&&x.bank&&!(x.bks&&x.bks.length)&&x.label===String(t.label||'Crédit').slice(0,48)&&Math.abs(num(x.actual)-amt)<0.015})[0];
       if(hit){hit.bks=[t.id];T[key]=1}}});
   Object.keys(T).forEach(function(k){touch('m-'+k)});_asg=null}
+/* Un versement relié à des opérations Fortuneo ne peut pas être inférieur à leur somme (ex. 40 € du 28/11 + 1 100,32 € du 02/12). */
+function bkRecon(){
+  if(!bank.tx||!bank.tx.length)return;var T={},ch={};bank.tx.forEach(function(t){if(t.id)T[t.id]=t});
+  Object.keys(state.months).forEach(function(k){var m=state.months[k];if(!m||m.imported)return;(m.credits||[]).forEach(function(c){
+    if(!c.bks||c.bks.length<2||!c.done)return;var sm=0;for(var i=0;i<c.bks.length;i++){var t=T[c.bks[i]];if(!t||!(t.amount>0)){sm=-1;break}sm+=t.amount}
+    if(sm<=0)return;sm=Math.round(sm*100)/100;if(num(c.actual)<sm-0.005){c.actual=sm;ch[k]=1}})});
+  Object.keys(ch).forEach(function(k){touch('m-'+k)})}
 function bkHeal(){
   if(!bank.tx||!bank.tx.length)return;var rnd=function(v){return Math.round(v*100)/100};
   /* auto-réparation : une opération répartie pour plus que son montant (doublons de synchro) -> on retire les parts « dépense » en trop */
@@ -1801,7 +1808,7 @@ function vNous(m,c,pg,noG){
 }
 var anLast={};
 function render(){
-  _asg=null;try{if(bank.tx){bkMigrate();bkHeal()}}catch(e){}
+  _asg=null;try{if(bank.tx){bkMigrate();bkHeal();bkRecon()}}catch(e){}
   $('#month').textContent=ymLabel(ym);
   paintStatus();try{pePaint()}catch(e){}
   document.querySelectorAll('.tabbar button').forEach(function(b){b.setAttribute('aria-current',(b.dataset.tab===state.tab||(b.dataset.tab==='plus'&&['revenus','historique','modele','banque'].indexOf(state.tab)>=0))?'page':'false')});
