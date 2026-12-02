@@ -713,7 +713,7 @@ function fgTile(){
       pafs=tx.filter(function(t){return num(t.amount)>0&&bkClassify(t).k==='paf'}).map(function(t){return String(t.date).slice(0,10)}).sort(),
       st0=pafs.filter(function(d){return d>=pm+'-25'&&d<=ym+'-24'})[0]||ym+'-01',nx=pafs.filter(function(d){return d>=ym+'-25'&&d<=nm+'-24'})[0];
     return {a:st0,b:nx||'9999'}})(),
-    mt=tx.filter(function(t){return bkMonthKey(t)===ym&&bkClassify(t).k!=='ign'}),inn=Math.round(sum(mt.filter(function(t){return num(t.amount)>0}),function(t){return num(t.amount)})*100)/100,out=Math.round(sum(mt.filter(function(t){return num(t.amount)<0}),function(t){return -num(t.amount)})*100)/100,
+    mt=tx.filter(function(t){return bkInMonth(t,ym)&&bkClassify(t).k!=='ign'}),inn=Math.round(sum(mt.filter(function(t){return num(t.amount)>0}),function(t){return num(t.amount)})*100)/100,out=Math.round(sum(mt.filter(function(t){return num(t.amount)<0}),function(t){return -num(t.amount)})*100)/100,
     ub=b?(b.amount<0?Math.round((b.amount+200)*100)/100:b.amount):0,uneg=ub<0,fs=b?(uneg?sgn(ub):fmt(ub)):'—',ic=fs.lastIndexOf(','),big=ic>0?fs.slice(0,ic+1):fs,dec=ic>0?fs.slice(ic+1):'',
     hm=b&&b.at?new Date(b.at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'—',
     ML=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][+ym.slice(5,7)-1];
@@ -1166,7 +1166,7 @@ function edSheet(e){
     '<div class="brow">'+(f&&ed.mode?'':'<button class="btn primary" data-ed="save">Enregistrer</button>')+'<button class="btn" data-ed="close">Fermer</button></div></div>'}
 function bkChip(t){var c=bkClassify(t),o='';
   if(c.k==='fixed')o='<span class="tg ok">Charge</span>';else if(c.k==='paf')o='<span class="tg ok">PAF</span>';
-  else if(c.k==='credit')o='<span class="tg ok">Revenu</span>';else if(c.k==='none')o='<span class="tg warn">à assigner</span>';else if(c.k==='ign')o='<span class="tg">ignorée</span>';else o='<span class="tg">'+esc(c.cat)+'</span>';
+  else if(c.k==='credit')o='<span class="tg ok">Revenu</span>';else if(c.k==='none')o='<span class="tg warn">à assigner</span>';else if(c.k==='ign')o='<span class="tg">ignorée</span>';else o='<span class="tg">'+esc(c.cat)+'</span>';if(c.n>1)o+='<span class="tg">'+c.n+' parts</span>';
   var mk=bkMonthKey(t);if(mk&&mk!==(t.date||'').slice(0,7))o+='<span class="tg warn">→ '+esc(ymLabel(mk))+'</span>';
   if(t.pending)o+='<span class="tg warn">en attente</span>';return o}
 function bkFresh(){
@@ -1203,7 +1203,7 @@ function vBank(){
   if(bank.sum&&(bank.sum.ticked||bank.sum.pafs||bank.sum.credits||bank.sum.extras))h+='<div class="note">Synchro : '+bank.sum.ticked+' charge(s) cochée(s), '+bank.sum.pafs+' PAF reçue(s), '+bank.sum.credits+' autre(s) crédit(s) et '+bank.sum.extras+' dépense(s) ajoutés.</div>';
   if(bank.tx){
     var end=ym+'-31',tdy=new Date().toISOString().slice(0,10),dt=function(t){return String(t.date||(t.pending?tdy:'')).slice(0,10)},
-      list=bank.tx.filter(function(t){var d=dt(t);return d&&(d.slice(0,7)===ym||bkMonthKey(t)===ym)}),mine=list.filter(function(t){return bkMonthKey(t)===ym&&bkClassify(t).k!=='ign'});
+      list=bank.tx.filter(function(t){var d=dt(t);return d&&(d.slice(0,7)===ym||bkInMonth(t,ym))}),mine=list.filter(function(t){return bkInMonth(t,ym)&&bkClassify(t).k!=='ign'});
     var tin=sum(mine,function(t){return t.amount>0?t.amount:0}),tout=sum(mine,function(t){return t.amount<0?-t.amount:0});
     var f=bank.f||'all';
     var fl=list.filter(function(t){var c=bkClassify(t);return f==='all'||(f==='fix'&&c.k==='fixed')||(f==='ex'&&c.k==='extra')||(f==='other'&&(c.k==='none'||(c.k==='extra'&&c.cat==='Autre')))||(f==='in'&&t.amount>0)});
@@ -1390,103 +1390,134 @@ function bkOldClass(t){
 }
 
 /* ===== Assignation manuelle des opérations Fortuneo =====
-   Une opération n'est comptée que là où tu l'assignes (mois précédent, en cours ou suivant).
-   Sans assignation : dépense « Autre » dans le mois civil de sa date ; un crédit n'est pas compté. */
+   Une opération se répartit en « parts » : charge fixe / extra (entier ou partiel), budget 500 €, autre,
+   sur le mois d'avant, en cours ou suivant. Le reste non réparti d'un débit est compté « Autre » dans le mois de sa date.
+   Un crédit n'est compté que s'il est tagué (PAF ou autre revenu). */
 var _asg=null,_virt=null,_migK='';
 function bkAsgIdx(){
-  if(_asg)return _asg;var I={},rel={},dl={};
+  if(_asg)return _asg;var I={},rel={},dl={},add=function(id,o){(I[id]=I[id]||[]).push(o)};
   Object.keys(state.months).forEach(function(k){var m=state.months[k];if(!m)return;
-    (m.extras||[]).forEach(function(e){if(e.bankId&&!e.virt)I[e.bankId]={ym:k,k:'extra',ref:e};if(e.grp&&!I[e.grp])I[e.grp]={ym:k,k:'grp',ref:e}});
-    (m.fixed||[]).forEach(function(x){if(x.bankId)I[x.bankId]={ym:k,k:'fixed',ref:x}});
-    (m.credits||[]).forEach(function(c){(c.bks||[]).forEach(function(id){I[id]={ym:k,k:'credit',ref:c}})});
-    var b=m.bankSeen||{};Object.keys(b).forEach(function(id){if(b[id]===2&&!I[id])I[id]={ym:k,k:'ign'};if(b[id]===3)rel[id]=1});
-    (m.del||[]).forEach(function(d){if(/^b./.test(String(d)))dl[String(d).slice(1)]=k})});
-  Object.keys(dl).forEach(function(id){if(!I[id]&&!rel[id])I[id]={ym:dl[id],k:'ign'}});
+    (m.extras||[]).forEach(function(e){if(e.bankId&&!e.virt)add(e.bankId,{ym:k,k:'extra',ref:e,a:num(e.amount)});if(e.grp)add(e.grp,{ym:k,k:'grp',ref:e,a:null})});
+    (m.fixed||[]).forEach(function(x){if(x.bankId){var p=(x.al||[]).filter(function(q){return q.t===x.bankId})[0];add(x.bankId,{ym:k,k:'fixed',ref:x,a:p?num(p.a):num(x.actual)})}});
+    (m.credits||[]).forEach(function(c){(c.bks||[]).forEach(function(id){add(id,{ym:k,k:'credit',ref:c,a:null})})});
+    var b=m.bankSeen||{};Object.keys(b).forEach(function(id){if(b[id]===2)add(id,{ym:k,k:'ign',a:null});if(b[id]===3)rel[id]=1});
+    (m.del||[]).forEach(function(d){var q=/^b([^.]+)$/.exec(String(d));if(q)dl[q[1]]=k})});
+  Object.keys(dl).forEach(function(id){if(!I[id]&&!rel[id])I[id]=[{ym:dl[id],k:'ign',a:null}]});
   _asg=I;_virt=null;return I}
+function bkRest(t){var A=bkAsgIdx()[t.id],amt=Math.round(Math.abs(t.amount)*100)/100;if(!A||!A.length)return amt;
+  if(A.some(function(x){return x.a==null}))return 0;return Math.max(0,Math.round((amt-sum(A,function(x){return x.a}))*100)/100)}
 function bkVirt(key){
-  if(!_virt){var V={},I=bkAsgIdx();
-    (bank.tx||[]).forEach(function(t){if(!t.id||t.pending||!(t.amount<0)||I[t.id])return;var mk=String(t.date||'').slice(0,7);if(!/^\d{4}-\d{2}$/.test(mk))return;
-      (V[mk]=V[mk]||[]).push({id:'v'+t.id,label:bkClean(t.label),cat:'Autre',amount:Math.round(-t.amount*100)/100,date:String(t.date).slice(0,10),bankId:t.id,virt:1})});
+  if(!_virt){var V={};
+    (bank.tx||[]).forEach(function(t){if(!t.id||t.pending||!(t.amount<0))return;var r=bkRest(t);if(r<0.015)return;var mk=String(t.date||'').slice(0,7);if(!/^\d{4}-\d{2}$/.test(mk))return;
+      (V[mk]=V[mk]||[]).push({id:'v'+t.id,label:bkClean(t.label),cat:'Autre',amount:r,date:String(t.date).slice(0,10),bankId:t.id,virt:1})});
     _virt=V}
   return _virt[key]||[]}
-function bkMonthKey(t){var a=t.id&&bkAsgIdx()[t.id];if(a)return a.ym;var b=String(t.date||'').slice(0,7);return /^\d{4}-\d{2}$/.test(b)?b:null}
-function bkClassify(t){var a=t.id&&bkAsgIdx()[t.id];
+function bkMonthKey(t){var A=t.id&&bkAsgIdx()[t.id];if(A&&A.length)return A[0].ym;var b=String(t.date||'').slice(0,7);return /^\d{4}-\d{2}$/.test(b)?b:null}
+function bkInMonth(t,k){var A=t.id&&bkAsgIdx()[t.id],b=String(t.date||'').slice(0,7);if(A&&A.length){if(A.some(function(x){return x.ym===k}))return true;return b===k&&t.amount<0&&bkRest(t)>=0.015}return b===k}
+function bkClassify(t){var A=t.id&&bkAsgIdx()[t.id],a=A&&A[0],r;
   if(!a)return {k:'none'};
-  if(a.k==='fixed')return {k:'fixed',tid:a.ref.tid||null,ref:a.ref};
-  if(a.k==='extra')return {k:'extra',cat:a.ref.cat||'Autre',ref:a.ref};
-  if(a.k==='grp')return {k:'extra',cat:'Courses',ref:a.ref};
-  if(a.k==='ign')return {k:'ign'};
-  var c=a.ref;if(c.kind)return {k:'paf',who:c.who||'Hasina',ref:c};return {k:'credit',ref:c}}
-function bkAsgLabel(a){return a.k==='fixed'?'charge « '+(a.ref.label||'')+' »':a.k==='extra'?'dépense · '+(a.ref.cat||''):a.k==='credit'?(a.ref.kind?a.ref.label:'revenu · '+(a.ref.label||'')):a.k==='grp'?'débit groupé':'ignorée'}
+  if(a.k==='fixed')r={k:'fixed',tid:a.ref.tid||null,ref:a.ref};
+  else if(a.k==='extra')r={k:'extra',cat:a.ref.cat||'Autre',ref:a.ref};
+  else if(a.k==='grp')r={k:'extra',cat:'Courses',ref:a.ref};
+  else if(a.k==='ign')r={k:'ign'};
+  else r=a.ref.kind?{k:'paf',who:a.ref.who||'Hasina',ref:a.ref}:{k:'credit',ref:a.ref};
+  r.n=A.length;return r}
+function bkAsgLabel(a){return a.k==='fixed'?(isX(a.ref)?'extra':'charge')+' « '+(a.ref.label||'')+' »':a.k==='extra'?(a.ref.cat==='Courses'?'budget 500 €':'dépense · '+(a.ref.cat||'')):a.k==='credit'?(a.ref.kind?a.ref.label:'revenu · '+(a.ref.label||'')):a.k==='grp'?'débit groupé':'ignorée'}
 function bkMigrate(){
   if(!bank.tx||!bank.tx.length)return;var sig=bank.tx.length+'|'+Object.keys(state.months).length;if(sig===_migK)return;_migK=sig;
   var I=bkAsgIdx(),T={},rnd=function(v){return Math.round(v*100)/100};
-  bank.tx.forEach(function(t){if(!t.id||t.pending||!t.amount||I[t.id])return;
+  bank.tx.forEach(function(t){if(!t.id||t.pending||!t.amount||(I[t.id]&&I[t.id].length))return;
     var key=bkOldKey(t);if(!key||!state.months[key])return;var m=state.months[key];if(m.imported)return;
     var c=bkOldClass(t),amt=rnd(Math.abs(t.amount)),hit=null;
     if(t.amount<0){
       if(c.k==='fixed')hit=(m.fixed||[]).filter(function(x){return x.tid===c.tid&&x.paid&&x.bank&&!x.bankId&&Math.abs(num(x.actual)-amt)<0.015})[0];
-      if(hit){hit.bankId=t.id;I[t.id]={ym:key,k:'fixed',ref:hit};T[key]=1}
+      if(hit){hit.bankId=t.id;T[key]=1}
     }else{
       if(c.k==='paf')hit=(m.credits||[]).filter(function(x){return x.kind&&x.done&&x.bank&&!(x.bks&&x.bks.length)&&Math.abs(num(x.actual)-amt)<0.015&&(c.who==='Linda'?x.who==='Linda':x.who!=='Linda')})[0];
       else hit=(m.credits||[]).filter(function(x){return !x.kind&&x.bank&&!(x.bks&&x.bks.length)&&x.label===String(t.label||'Crédit').slice(0,48)&&Math.abs(num(x.actual)-amt)<0.015})[0];
-      if(hit){hit.bks=[t.id];I[t.id]={ym:key,k:'credit',ref:hit};T[key]=1}}});
-  Object.keys(T).forEach(function(k){touch('m-'+k)});if(Object.keys(T).length)_asg=null}
-var bkS={id:null,mo:null,ty:null};
-function bkRelease(t){
-  var a=bkAsgIdx()[t.id];if(!a||a.k==='grp')return;var m=editM(a.ym),amt=Math.abs(t.amount),rl=function(v){return Math.round(v*100)/100};
-  if(a.k==='extra'){m.extras=m.extras.filter(function(e){return e.bankId!==t.id});m.del=(m.del||[]).concat(['b'+t.id]).slice(-300)}
-  else if(a.k==='fixed'){var x=a.ref;x.paid=false;x.actual=x.planned;x.bank=false;delete x.bankId;delete x.btx}
-  else if(a.k==='credit'){var c=a.ref;c.bks=(c.bks||[]).filter(function(i){return i!==t.id});
+      if(hit){hit.bks=[t.id];T[key]=1}}});
+  Object.keys(T).forEach(function(k){touch('m-'+k)});_asg=null}
+var bkS={id:null,mo:null,ty:null,who:null};
+function bkRelAlloc(t,a){
+  var m=editM(a.ym),rl=function(v){return Math.round(v*100)/100};
+  if(a.k==='extra'){m.extras=m.extras.filter(function(e){return e!==a.ref});m.del=(m.del||[]).concat([syKey(a.ref,'extras')]).slice(-300)}
+  else if(a.k==='fixed'){var x=a.ref,o=x.part;
+    if(o){var sl=m.fixed.filter(function(y){return y.soldeOf===x.id}),pd=sl.filter(function(y){return y.paid}),rl2=function(v){return Math.round(v*100)/100};
+      m.fixed=m.fixed.filter(function(y){return !(y.soldeOf===x.id&&!y.paid)});x.planned=rl2(o-sum(pd,function(y){return num(y.planned)}));delete x.part;
+      if(x.planned<0.015){m.fixed=m.fixed.filter(function(y){return y!==x});m.del=(m.del||[]).concat([x.id]).slice(-300);m.bankSeen=m.bankSeen||{};m.bankSeen[t.id]=3;touch('m-'+a.ym);_asg=null;return}}
+    x.paid=false;x.actual=x.planned;x.bank=false;delete x.bankId;delete x.btx;delete x.al}
+  else if(a.k==='credit'){var c=a.ref,amt=Math.abs(t.amount);c.bks=(c.bks||[]).filter(function(i){return i!==t.id});
     if(!c.kind&&!c.bks.length){m.credits=m.credits.filter(function(y){return y!==c});m.del=(m.del||[]).concat([c.id]).slice(-300)}
     else{c.actual=rl(Math.max(0,num(c.actual)-amt));if(!c.bks.length){c.done=false;c.bank=false;c.actual=c.planned}}}
   m.bankSeen=m.bankSeen||{};m.bankSeen[t.id]=3;touch('m-'+a.ym);_asg=null}
+function bkRelease(t,only){var A=(bkAsgIdx()[t.id]||[]).slice();A.forEach(function(a,i){if(a.k==='grp')return;if(only==null||only===i)bkRelAlloc(t,a)});_asg=null}
 function bkAssign(t,mo,ty,ref,x){
-  var rl=function(v){return Math.round(v*100)/100},amt=rl(Math.abs(t.amount)),a0=bkAsgIdx()[t.id];
-  if(a0&&a0.k==='grp')return false;
-  if(ty==='fx'){var m0=getM(mo),f0=(m0.fixed||[]).filter(function(y){return y.id===ref})[0];if(!f0)return false;if(f0.paid&&f0.bankId&&f0.bankId!==t.id)return false}
-  bkRelease(t);var m=editM(mo);
-  if(ty==='fx'){var f=m.fixed.filter(function(y){return y.id===ref})[0];if(!f)return false;f.paid=true;f.actual=amt;f.bank=true;f.bankId=t.id;f.btx={l:t.label,a:amt,d:t.date,e:null}}
-  else if(ty==='ex'){m.extras.push({id:uid(),label:String((x&&x.label)||bkClean(t.label)).slice(0,48),cat:(x&&x.cat)||'Autre',amount:amt,date:String(t.date).slice(0,10),bankId:t.id});m.del=(m.del||[]).filter(function(k){return k!=='b'+t.id})}
-  else if(ty==='cr'){var c=m.credits.filter(function(y){return y.id===ref})[0];if(!c)return false;c.bks=(c.bks||[]).concat([t.id]);c.actual=(c.done&&c.bks.length>1)?rl(num(c.actual)+amt):amt;c.done=true;c.bank=true}
-  else if(ty==='oth'){m.credits.push({id:uid(),label:String((x&&x.label)||bkClean(t.label)).slice(0,48),who:'Autre',planned:amt,actual:amt,done:true,kind:null,bank:true,bks:[t.id]})}
+  var rl=function(v){return Math.round(v*100)/100},full=rl(Math.abs(t.amount)),A=bkAsgIdx()[t.id]||[],fullT=(ty==='cr'||ty==='oth'||ty==='ign'),
+    wantA=(x&&x.a>0)?rl(x.a):null;
+  if(A.some(function(y){return y.k==='grp'}))return false;
+  if(fullT||A.some(function(y){return y.a==null}))bkRelease(t);
+  var rest=bkRest(t),a=wantA!=null?Math.min(wantA,rest>0.015?rest:wantA):(rest>0.015?rest:full);
+  if(!fullT&&rest<0.015&&wantA==null)return false;
+  if(ty==='fx'){var m0=getM(mo),f0=(m0.fixed||[]).filter(function(y){return y.id===ref})[0];if(!f0||f0.paid)return false}
+  var m=editM(mo);
+  if(ty==='fx'){var f=m.fixed.filter(function(y){return y.id===ref})[0];if(!f||f.paid)return false;
+    if(a<f.planned-0.015){var base=String(f.label).replace(/ \(solde[^)]*\)$/,''),nS=m.fixed.filter(function(y){return y.tid===f.tid&&/\(solde/.test(y.label||'')&&String(y.label).indexOf(base)===0}).length;
+      m.fixed.push({id:uid(),tid:f.tid,label:base+' (solde'+(nS?' '+(nS+1):'')+')',group:f.group,xtra:f.xtra,planned:rl(f.planned-a),actual:rl(f.planned-a),paid:false,soldeOf:f.id});f.part=f.planned;f.planned=a}
+    f.paid=true;f.actual=a;f.bank=true;f.bankId=t.id;f.al=[{t:t.id,a:a}];f.btx={l:t.label,a:a,d:t.date,e:null}}
+  else if(ty==='ex'||ty==='bud'){m.extras.push({id:uid(),pt:uid().slice(0,6),label:String((x&&x.label)||bkClean(t.label)).slice(0,48),cat:ty==='bud'?'Courses':((x&&x.cat)||'Autre'),amount:a,date:String(t.date).slice(0,10),bankId:t.id});m.del=(m.del||[]).filter(function(k){return k!=='b'+t.id})}
+  else if(ty==='cr'){var c=m.credits.filter(function(y){return y.id===ref})[0];if(!c)return false;c.bks=(c.bks||[]).concat([t.id]);c.actual=(c.done&&c.bks.length>1)?rl(num(c.actual)+full):full;c.done=true;c.bank=true}
+  else if(ty==='oth'){m.credits.push({id:uid(),label:String((x&&x.label)||bkClean(t.label)).slice(0,48),who:'Autre',planned:full,actual:full,done:true,kind:null,bank:true,bks:[t.id]})}
   m.bankSeen=m.bankSeen||{};m.bankSeen[t.id]=(ty==='ign')?2:1;touch('m-'+mo);_asg=null;return true}
+function bkPafDone(mo,who){var m=getV(mo),S=calc(m).S,L=(m.credits||[]).filter(function(x){return x.kind&&x.who===who});if(!L.length)return null;return L.every(function(x){return x.done&&act(x,S)>=eff(x,S)-0.5})}
+function bkSuggest(t,who){var b=String(t.date||'').slice(0,7),p=shiftYm(b,-1);
+  if(bkPafDone(p,who)===false)return p;if(bkPafDone(b,who)!==true)return b;return shiftYm(b,1)}
 function bkSheet(t){
-  var a=bkAsgIdx()[t.id],base=String(t.date||'').slice(0,7),cur=a?a.ym:base,mo=bkS.mo||cur,debit=t.amount<0,ty=bkS.ty,
+  var A=bkAsgIdx()[t.id]||[],base=String(t.date||'').slice(0,7),debit=t.amount<0,ty=bkS.ty,rest=bkRest(t),mo=bkS.mo||(A[0]&&!debit?A[0].ym:base),
     SG=function(k,l,on){return '<button class="chip seg'+(on?' on':'')+'" data-bks="'+k[0]+'" data-v="'+esc(k[1])+'">'+esc(l)+'</button>'},
     h='<div class="sheet" style="padding:12px;margin:2px 0 12px;border:1px solid var(--line);border-radius:14px">';
-  if(a&&a.k==='grp')return h+'<div class="small muted">Cette opération est rattachée à des achats (débit groupé). Défais le rapprochement dans Dépenses pour la modifier.</div><button class="btn" style="margin-top:8px" data-bks="close">Fermer</button></div>';
-  h+='<div class="small muted" style="margin-bottom:8px">'+(a?'Assignée : '+esc(bkAsgLabel(a))+' · '+esc(ymLabel(a.ym)):(debit?'Non assignée : comptée en dépense « Autre » dans '+esc(ymLabel(base)):'Non assignée : pas comptée'))+'</div>';
-  h+='<div class="small" style="margin:6px 0 4px"><b>Mois</b></div><div class="segs">'+[shiftYm(base,-1),base,shiftYm(base,1)].map(function(k,i){return SG(['mo',k],ymLabel(k)+(i===1?' (date)':''),k===mo)}).join('')+'</div>';
-  var types=debit?[['fx','Charge fixe'],['ex','Dépense'],['ign','Ignorer']]:[['paf','PAF / versement'],['oth','Autre revenu'],['ign','Ignorer']];
+  if(A.some(function(y){return y.k==='grp'}))return h+'<div class="small muted">Cette opération est rattachée à des achats (débit groupé). Défais le rapprochement dans Dépenses pour la modifier.</div><button class="btn" style="margin-top:8px" data-bks="close">Fermer</button></div>';
+  h+='<div class="small muted" style="margin-bottom:6px">'+(A.length?'Réparti : ':(debit?'Non réparti : compté en dépense « Autre » dans '+esc(ymLabel(base)):'Non assigné : pas compté'))+'</div>';
+  A.forEach(function(a,i){h+='<div class="line"><span>'+esc(bkAsgLabel(a))+' · '+esc(ymLabel(a.ym))+'</span><span class="n">'+(a.a!=null?fmt(a.a)+' ':'')+'<button class="btn mini" data-bks="rm" data-v="'+i+'">Retirer</button></span></div>'});
+  if(A.length&&debit)h+='<div class="small muted" style="margin:2px 0 6px">'+(rest>=0.015?'Reste '+fmt(rest)+' compté « Autre » dans '+esc(ymLabel(base))+' tant que tu ne le réparts pas':'Entièrement réparti')+'</div>';
+  var sugg=(!debit&&ty==='paf'&&bkS.who)?bkSuggest(t,bkS.who):null;
+  h+='<div class="small" style="margin:8px 0 4px"><b>Mois</b></div><div class="segs">'+[shiftYm(base,-1),base,shiftYm(base,1)].map(function(k,i){return SG(['mo',k],ymLabel(k)+(i===1?' (date)':'')+(k===sugg?' · suggéré':''),k===mo)}).join('')+'</div>';
+  var types=debit?[['fx','Charge / extra'],['bud','Budget 500 €'],['ex','Autre'],['ign','Ignorer']]:[['paf','PAF'],['oth','Autre revenu'],['ign','Ignorer']];
   h+='<div class="small" style="margin:10px 0 4px"><b>Compter comme</b></div><div class="segs">'+types.map(function(k){return SG(['ty',k[0]],k[1],ty===k[0])}).join('')+'</div>';
-  var m=getM(mo);
-  if(ty==='fx'){var L=(m.fixed||[]).filter(function(x){return !x.off});
-    h+='<div class="small muted" style="margin:10px 0 4px">Charge fixe de '+esc(ymLabel(mo))+' à régler avec cette opération ('+fmt(Math.abs(t.amount))+')</div>'+(L.length?L.map(function(x){var taken=x.paid&&x.bankId&&x.bankId!==t.id,ex=Math.abs(num(x.planned)-Math.abs(t.amount))<0.015;
-      return '<div class="todo tap" role="button" data-bks="fx" data-id="'+esc(x.id)+'"><span><b>'+esc(x.label)+(ex?' ✓':'')+'</b><small class="muted">prévu '+fmt(x.planned)+(x.paid?(taken?' · déjà réglée par une autre opération':' · réglée'):'')+'</small></span><span class="n">'+(taken?'—':'Choisir')+'</span></div>'}).join(''):'<div class="empty">Aucune charge fixe ce mois-ci.</div>')}
-  else if(ty==='paf'){var Cr=(m.credits||[]).filter(function(x){return x.kind});
-    h+='<div class="small muted" style="margin:10px 0 4px">Versement de '+esc(ymLabel(mo))+' à marquer reçu</div>'+(Cr.length?Cr.map(function(x){return '<div class="todo tap" role="button" data-bks="cr" data-id="'+esc(x.id)+'"><span><b>'+esc(x.label)+'</b><small class="muted">'+esc(x.who||'')+(x.done?' · déjà reçu '+fmt(x.actual):'')+'</small></span><span class="n">Choisir</span></div>'}).join(''):'<div class="empty">Aucun versement attendu ce mois-ci.</div>')}
-  else if(ty==='ex'){h+='<input type="text" id="bks-label" class="full" value="'+esc(a&&a.k==='extra'?a.ref.label:bkClean(t.label))+'" aria-label="Libellé" style="margin:10px 0 8px"><select id="bks-cat" class="full" aria-label="Catégorie" style="margin-bottom:8px">'+CATS.map(function(k){return '<option'+(k===(a&&a.k==='extra'?a.ref.cat:'Courses')?' selected':'')+'>'+esc(k)+'</option>'}).join('')+'</select><button class="btn primary" data-bks="ex">Compter en dépense · '+esc(ymLabel(mo))+'</button>'}
+  var m=getM(mo),amtI=debit&&(ty==='fx'||ty==='bud'||ty==='ex')?'<div style="display:flex;gap:8px;align-items:center;margin:10px 0 6px"><span class="small muted">Montant à compter</span><input class="num" inputmode="decimal" id="bks-amt" value="'+(bkS.amt!=null?bkS.amt:(rest>=0.015?rest:Math.abs(t.amount)))+'" style="width:100px" aria-label="Montant à compter"><span>€</span></div>':'';
+  if(ty==='fx'){var Lx=(m.fixed||[]).filter(function(x){return !x.off&&!x.paid}),row=function(x){var ex=Math.abs(num(x.planned)-rest)<0.015;return '<div class="todo tap" role="button" data-bks="fx" data-id="'+esc(x.id)+'"><span><b>'+esc(x.label)+(ex?' ✓':'')+'</b><small class="muted">prévu '+fmt(x.planned)+'</small></span><span class="n">Choisir</span></div>'},
+      Lc=Lx.filter(function(x){return !isX(x)}),Le=Lx.filter(isX);
+    h+=amtI+'<div class="small muted" style="margin:6px 0 4px">Charges fixes non réglées · '+esc(ymLabel(mo))+'</div>'+(Lc.length?Lc.map(row).join(''):'<div class="empty">Aucune.</div>')+'<div class="small muted" style="margin:10px 0 4px">Extras non réglés · '+esc(ymLabel(mo))+'</div>'+(Le.length?Le.map(row).join(''):'<div class="empty">Aucun.</div>')+'<p class="small muted" style="margin:6px 0 0">Montant inférieur au prévu = part : le solde reste à payer.</p>'}
+  else if(ty==='paf'){var cn=state.config.contributors.slice(0,2),who=bkS.who;
+    h+='<div class="small" style="margin:8px 0 4px"><b>De qui</b></div><div class="segs">'+cn.map(function(n){return SG(['who',n],'PAF '+n,who===n)}).join('')+'</div>';
+    if(who){var Cr=(m.credits||[]).filter(function(x){return x.kind&&x.who===who});
+      h+='<div class="small muted" style="margin:10px 0 4px">Versement de '+esc(ymLabel(mo))+' à marquer reçu</div>'+(Cr.length?Cr.map(function(x){var S=calc(m).S;return '<div class="todo tap" role="button" data-bks="cr" data-id="'+esc(x.id)+'"><span><b>'+esc(x.label)+'</b><small class="muted">dû '+fmt(eff(x,S))+(x.done?' · déjà reçu '+fmt(act(x,S)):'')+'</small></span><span class="n">Choisir</span></div>'}).join(''):'<div class="empty">Aucun versement attendu ce mois-ci.</div>')}}
+  else if(ty==='bud'){h+=amtI+'<input type="text" id="bks-label" class="full" value="'+esc(bkClean(t.label))+'" aria-label="Libellé" style="margin:0 0 8px"><button class="btn primary" data-bks="bud">Compter dans le budget 500 € · '+esc(ymLabel(mo))+'</button>'}
+  else if(ty==='ex'){h+=amtI+'<input type="text" id="bks-label" class="full" value="'+esc(bkClean(t.label))+'" aria-label="Libellé" style="margin:0 0 8px"><select id="bks-cat" class="full" aria-label="Catégorie" style="margin-bottom:8px">'+CATS.filter(function(k){return k!=='Courses'}).map(function(k){return '<option'+(k==='Autre'?' selected':'')+'>'+esc(k)+'</option>'}).join('')+'</select><button class="btn primary" data-bks="ex">Compter en dépense · '+esc(ymLabel(mo))+'</button>'}
   else if(ty==='oth'){h+='<input type="text" id="bks-label" class="full" value="'+esc(bkClean(t.label))+'" aria-label="Libellé" style="margin:10px 0 8px"><button class="btn primary" data-bks="oth">Compter en revenu · '+esc(ymLabel(mo))+'</button>'}
   else if(ty==='ign'){h+='<p class="small muted" style="margin:10px 0 8px">Cette opération ne sera comptée nulle part (virement interne, erreur…).</p><button class="btn primary" data-bks="ign">Ne pas compter</button>'}
-  h+='<div class="brow" style="margin-top:10px">'+(a?'<button class="btn" data-bks="un">Retirer l’assignation</button>':'')+'<button class="btn" data-bks="close">Fermer</button></div></div>';
+  h+='<div class="brow" style="margin-top:10px">'+(A.length?'<button class="btn" data-bks="un">Tout retirer</button>':'')+'<button class="btn" data-bks="close">Fermer</button></div></div>';
   return h}
 function bkSheetFor(id){return (bkS.id&&bkS.id===id)?(function(){var t=(bank.tx||[]).filter(function(y){return y.id===id})[0];return t?bkSheet(t):''})():''}
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-bks]');if(!b)return;var a=b.dataset.bks,id=bkS.id,t=(bank.tx||[]).filter(function(y){return y.id===(a==='open'?b.dataset.tx:id)})[0];
-  if(a==='open'){bkS.id=(bkS.id===b.dataset.tx)?null:b.dataset.tx;bkS.mo=null;bkS.ty=null;render();return}
+  var amtEl=document.getElementById('bks-amt');if(amtEl&&bkS.id)bkS.amt=num(amtEl.value);
+  if(a==='open'){bkS.id=(bkS.id===b.dataset.tx)?null:b.dataset.tx;bkS.mo=null;bkS.ty=null;bkS.who=null;bkS.amt=null;render();return}
   if(a==='close'){bkS.id=null;render();return}
   if(!t)return;
   if(a==='mo'){bkS.mo=b.dataset.v;render();return}
-  if(a==='ty'){bkS.ty=b.dataset.v;render();return}
-  var mo=bkS.mo||(bkAsgIdx()[t.id]?bkAsgIdx()[t.id].ym:String(t.date||'').slice(0,7)),ok=true,lb=(document.getElementById('bks-label')||{}).value,ct=(document.getElementById('bks-cat')||{}).value;
-  if(a==='un'){bkRelease(t)}
-  else if(a==='fx')ok=bkAssign(t,mo,'fx',b.dataset.id);
+  if(a==='ty'){bkS.ty=b.dataset.v;bkS.amt=null;render();return}
+  if(a==='who'){bkS.who=b.dataset.v;bkS.mo=bkSuggest(t,bkS.who);render();return}
+  var mo=bkS.mo||String(t.date||'').slice(0,7),ok=true,lb=(document.getElementById('bks-label')||{}).value,ct=(document.getElementById('bks-cat')||{}).value,am=(amtEl?num(amtEl.value):null),keep=false;
+  if(a==='rm'){bkRelease(t,+b.dataset.v);keep=true}
+  else if(a==='un'){bkRelease(t)}
+  else if(a==='fx')ok=bkAssign(t,mo,'fx',b.dataset.id,{a:am});
   else if(a==='cr')ok=bkAssign(t,mo,'cr',b.dataset.id);
-  else if(a==='ex')ok=bkAssign(t,mo,'ex',null,{label:lb,cat:ct});
+  else if(a==='ex')ok=bkAssign(t,mo,'ex',null,{label:lb,cat:ct,a:am});
+  else if(a==='bud')ok=bkAssign(t,mo,'bud',null,{label:lb,a:am});
   else if(a==='oth')ok=bkAssign(t,mo,'oth',null,{label:lb});
   else if(a==='ign')ok=bkAssign(t,mo,'ign');
-  if(ok!==false){bkS.id=null;bkS.mo=null;bkS.ty=null}
+  if(ok!==false&&!keep&&!(bkRest(t)>=0.015&&t.amount<0&&bkAsgIdx()[t.id]&&bkAsgIdx()[t.id].length&&(a==='fx'||a==='ex'||a==='bud'))){bkS.id=null;bkS.mo=null;bkS.ty=null;bkS.who=null}
+  if(ok!==false)bkS.amt=null;
   try{nsSync()}catch(e2){}render()});
 function bankSync(){
   var s={ticked:0,pafs:0,credits:0,extras:0},touched={};
@@ -1545,7 +1576,7 @@ function syMeta(){try{return JSON.parse(localStorage.getItem(SYM)||'{}')}catch(e
 function syIds(){return ['config'].concat(Object.keys(state.months).map(function(k){return 'm-'+k}))}
 function syncCount(){var m=syMeta();return syIds().filter(function(id){var d=docFor(id);return d&&(d._ts||0)>(m[id]||0)}).length+(persoPending()?1:0)}
 function syncPending(){return syncCount()>0}
-function syKey(x,l){return l==='extras'?(x.bankId?'b'+x.bankId:(x.upId?'u'+x.upId:x.id)):(x.tid?x.tid+'|'+x.label:x.id)}
+function syKey(x,l){return l==='extras'?(x.bankId?'b'+x.bankId+(x.pt?'.'+x.pt:''):(x.upId?'u'+x.upId:x.id)):(x.tid?x.tid+'|'+x.label:x.id)}
 function syMerge(a,b){var n=(a._ts||0)>=(b._ts||0)?[a,b]:[b,a],r=clone(n[0]),o=n[1],dead={};
   (a.del||[]).concat(b.del||[]).forEach(function(k){dead[k]=1});
   ['fixed','credits','extras','shared'].forEach(function(l){r[l]=(r[l]||[]).filter(function(x){return !dead[syKey(x,l)]});var have={};r[l].forEach(function(x){have[syKey(x,l)]=1});
@@ -2056,7 +2087,7 @@ function peOpRow(t){var c=peCat(t),o0=pe.doc.data.tx[t.id],man=!!(o0&&o0.cat),pe
         info=(t.pending?' · en attente':'')+(lk?(lk.k==='fix'?' · charge fixe':' · avance'):'');
       return [String(t.date||''),'<div class="opr"><div class="oph"><span class="opn">'+esc(t.label||'')+'</span><span class="opa '+(t.amount<0?'neg':'pos')+'">'+fmt(t.amount)+'</span></div>'+
         '<div class="opm"><span>'+esc(String(t.date||'').slice(5).split('-').reverse().join('/'))+esc(info)+'</span><button type="button" class="opc'+(pend?' pend':'')+'" data-pe="opx" data-id="'+esc(t.id)+'">'+esc(c)+(pend?' · à valider':'')+' ▾</button></div>'+
-        (open?'<div class="ope"><select data-pecat="'+esc(t.id)+'" aria-label="Catégorie">'+PE_CATS.concat(PE_SPEC).map(function(k){return '<option'+(k===c?' selected':'')+'>'+esc(k)+'</option>'}).join('')+'</select>'+(function(){var b=String(t.date||'').slice(0,7),cu=peMk(t);return '<select data-pemo="'+esc(t.id)+'" aria-label="Mois de rattachement">'+[shiftYm(b,-1),b,shiftYm(b,1)].map(function(k,i){return '<option value="'+k+'"'+(k===cu?' selected':'')+'>Compté en '+esc(ymLabel(k))+(i===1?' (date)':'')+'</option>'}).join('')+'</select>'})()+(pend?'<button type="button" class="btn mini" data-pe="ok" data-id="'+esc(t.id)+'">✓ Valider</button>':'')+(t.amount<0?peRelSel(t):'')+'</div>':'')+'</div>']}
+        (open?'<div class="ope"><select data-pecat="'+esc(t.id)+'" aria-label="Catégorie">'+PE_CATS.concat(PE_SPEC).map(function(k){return '<option value="'+esc(k)+'"'+(k===c?' selected':'')+'>'+esc(k==='Revenu'?'Salaire':k)+'</option>'}).join('')+'</select>'+(function(){var b=String(t.date||'').slice(0,7),cu=peMk(t);return '<select data-pemo="'+esc(t.id)+'" aria-label="Mois de rattachement">'+[shiftYm(b,-1),b,shiftYm(b,1)].map(function(k,i){return '<option value="'+k+'"'+(k===cu?' selected':'')+'>Compté en '+esc(ymLabel(k))+(i===1?' (date)':'')+'</option>'}).join('')+'</select>'})()+(pend?'<button type="button" class="btn mini" data-pe="ok" data-id="'+esc(t.id)+'">✓ Valider</button>':'')+(t.amount<0?peRelSel(t):'')+'</div>':'')+'</div>']}
 function peOthCard(FY,sent){if(!FY.oth.length)return '';var paid=Math.round((FY.othTot-FY.othDone)*100)/100;
   return '<section class="card"><h2>À rembourser · Hasina</h2><div class="small muted" style="margin:-4px 0 8px">Extras, extras 50/50 et Loisirs que Hasina doit régler</div>'+
     FY.oth.slice().sort(function(a,b){return (a.done-b.done)||String(b.date).localeCompare(String(a.date))}).map(function(x){return '<div class="line"><span class="t"><span class="nm">'+esc(x.label)+'</span><span class="tags"><span class="tag">'+esc(x.kind)+'</span><span class="tag">'+(x.done?'réglé':'à payer')+'</span></span></span><span class="n '+(x.done?'':'neg')+'">'+fmt(x.amt)+'</span></div>'}).join('')+
