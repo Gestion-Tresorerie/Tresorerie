@@ -476,7 +476,10 @@ function editM(key){
 var CUR=ym;
 /* Historique : false = les mois passés restent modifiables (nettoyage en cours). Remettre true pour verrouiller. */
 var HIST_LOCKED=false;
+/* Report automatique des charges impayées d'un mois passé vers le mois courant : désactivé (tout est assigné à la main). */
+var CARRY_AUTO=false;
 function carryFor(key){
+  if(!CARRY_AUTO)return {out:{},inc:[],from:{},outN:0};
   var out={},inc=[],from={},outN=0;
   Object.keys(state.months).forEach(function(j){
     state.months[j].fixed.forEach(function(x){
@@ -1480,13 +1483,14 @@ function bkSheet(t){
   A.forEach(function(a,i){h+='<div class="line"><span>'+esc(bkAsgLabel(a))+' · '+esc(ymLabel(a.ym))+'</span><span class="n">'+(a.a!=null?fmt(a.a)+' ':'')+'<button class="btn mini" data-bks="rm" data-v="'+i+'">Retirer</button></span></div>'});
   if(A.length&&debit)h+='<div class="small muted" style="margin:2px 0 6px">'+(rest>=0.015?'Reste '+fmt(rest)+' compté « Autre » dans '+esc(ymLabel(base))+' tant que tu ne le réparts pas':'Entièrement réparti')+'</div>';
   var sugg=(!debit&&ty==='paf'&&bkS.who)?bkSuggest(t,bkS.who):null;
-  h+='<div class="small" style="margin:8px 0 4px"><b>Mois</b></div><div class="segs">'+[shiftYm(base,-1),base,shiftYm(base,1)].map(function(k,i){return SG(['mo',k],ymLabel(k)+(i===1?' (date)':'')+(k===sugg?' · suggéré':''),k===mo)}).join('')+'</div>';
+  if(ty!=='fx')h+='<div class="small" style="margin:8px 0 4px"><b>Mois</b></div><div class="segs">'+[shiftYm(base,-1),base,shiftYm(base,1)].map(function(k,i){return SG(['mo',k],ymLabel(k)+(i===1?' (date)':'')+(k===sugg?' · suggéré':''),k===mo)}).join('')+'</div>';
   var types=debit?[['fx','Charge / extra'],['bud','Budget 500 €'],['ex','Autre'],['ign','Ignorer']]:[['paf','PAF'],['oth','Autre revenu'],['ign','Ignorer']];
   h+='<div class="small" style="margin:10px 0 4px"><b>Compter comme</b></div><div class="segs">'+types.map(function(k){return SG(['ty',k[0]],k[1],ty===k[0])}).join('')+'</div>';
   var m=getM(mo),amtI=debit&&(ty==='fx'||ty==='bud'||ty==='ex')?'<div style="display:flex;gap:8px;align-items:center;margin:10px 0 6px"><span class="small muted">Montant à compter</span><input class="num" inputmode="decimal" id="bks-amt" value="'+(bkS.amt!=null?bkS.amt:(rest>=0.015?rest:Math.abs(t.amount)))+'" style="width:100px" aria-label="Montant à compter"><span>€</span></div>':'';
-  if(ty==='fx'){var Lx=(m.fixed||[]).filter(function(x){return !x.off&&!x.paid}),row=function(x){var ex=Math.abs(num(x.planned)-rest)<0.015;return '<div class="todo tap" role="button" data-bks="fx" data-id="'+esc(x.id)+'"><span><b>'+esc(x.label)+(ex?' ✓':'')+'</b><small class="muted">prévu '+fmt(x.planned)+'</small></span><span class="n">Choisir</span></div>'},
-      Lc=Lx.filter(function(x){return !isX(x)}),Le=Lx.filter(isX);
-    h+=amtI+'<div class="small muted" style="margin:6px 0 4px">Charges fixes non réglées · '+esc(ymLabel(mo))+'</div>'+(Lc.length?Lc.map(row).join(''):'<div class="empty">Aucune.</div>')+'<div class="small muted" style="margin:10px 0 4px">Extras non réglés · '+esc(ymLabel(mo))+'</div>'+(Le.length?Le.map(row).join(''):'<div class="empty">Aucun.</div>')+'<p class="small muted" style="margin:6px 0 0">Montant inférieur au prévu = part : le solde reste à payer.</p>'}
+  if(ty==='fx'){var MS=[shiftYm(base,-1),base,shiftYm(base,1)],row=function(x,k){var ex=Math.abs(num(x.planned)-rest)<0.015;return '<div class="todo tap" role="button" data-bks="fx" data-mo="'+k+'" data-id="'+esc(x.id)+'"><span><b>'+esc(x.label)+(ex?' ✓':'')+'</b><small class="muted">'+esc(ymLabel(k))+' · prévu '+fmt(x.planned)+'</small></span><span class="n">Choisir</span></div>'};
+    h+=amtI;MS.forEach(function(k){var mk=getM(k),Lx=(mk.fixed||[]).filter(function(x){return !x.off&&!x.paid&&!x.grp}),Lc=Lx.filter(function(x){return !isX(x)}),Le=Lx.filter(isX);
+      h+='<div class="small" style="margin:12px 0 4px"><b>'+esc(ymLabel(k))+(k===base?' (date)':'')+'</b></div>'+(Lc.length||Le.length?(Lc.length?'<div class="small muted" style="margin:2px 0">Charges fixes</div>'+Lc.map(function(x){return row(x,k)}).join(''):'')+(Le.length?'<div class="small muted" style="margin:6px 0 2px">Extras</div>'+Le.map(function(x){return row(x,k)}).join(''):''):'<div class="empty">Tout est réglé.</div>')});
+    h+='<p class="small muted" style="margin:8px 0 0">Montant inférieur au prévu = part : le solde reste à payer.</p>'}
   else if(ty==='paf'){var cn=state.config.contributors.slice(0,2),who=bkS.who;
     h+='<div class="small" style="margin:8px 0 4px"><b>De qui</b></div><div class="segs">'+cn.map(function(n){return SG(['who',n],'PAF '+n,who===n)}).join('')+'</div>';
     if(who){var Cr=(m.credits||[]).filter(function(x){return x.kind&&x.who===who});
@@ -1510,7 +1514,7 @@ document.addEventListener('click',function(e){
   var mo=bkS.mo||String(t.date||'').slice(0,7),ok=true,lb=(document.getElementById('bks-label')||{}).value,ct=(document.getElementById('bks-cat')||{}).value,am=(amtEl?num(amtEl.value):null),keep=false;
   if(a==='rm'){bkRelease(t,+b.dataset.v);keep=true}
   else if(a==='un'){bkRelease(t)}
-  else if(a==='fx')ok=bkAssign(t,mo,'fx',b.dataset.id,{a:am});
+  else if(a==='fx')ok=bkAssign(t,b.dataset.mo||mo,'fx',b.dataset.id,{a:am});
   else if(a==='cr')ok=bkAssign(t,mo,'cr',b.dataset.id);
   else if(a==='ex')ok=bkAssign(t,mo,'ex',null,{label:lb,cat:ct,a:am});
   else if(a==='bud')ok=bkAssign(t,mo,'bud',null,{label:lb,a:am});
