@@ -1239,6 +1239,7 @@ document.addEventListener('click',function(e){
     ux.paid=false;ux.actual=ux.planned;ux.bank=false;delete ux.bankId;delete ux.btx;
     if(bt&&bt.e&&!u.extras.some(function(y){return y.bankId===bid}))u.extras.push({id:uid(),label:bt.e.label,cat:bt.e.cat,amount:bt.a,date:bt.d,bankId:bid});
     if(bt&&bt.e)u.del=(u.del||[]).filter(function(k){return k!=='b'+bid});
+    u.bankSeen=u.bankSeen||{};u.bankSeen[bid]=3;
     commitM()}
   else if(a==='link'){
     var m=editM(ym),x=findBy(m.fixed,fx.id),tx=(bank.tx||[]).filter(function(y){return y.id===t.dataset.id})[0];if(!x||!tx)return;
