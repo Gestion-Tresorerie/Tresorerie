@@ -520,7 +520,7 @@ function shares(m){
   return {base:base,known:known,p:[p0,1-p0],share:[s0,s1],income:[i0,i1],first:first,fix1:!!(l1&&l1.fix&&!l1.done),firstUsed:firstUsed,second:second,salFirst:Math.min(num(cfg.salaryFirst),i0),salRest:Math.max(0,Math.round((i0-num(cfg.salaryFirst))*100)/100),over:[i0>0&&s0>i0,i1>0&&s1>i1]};
 }
 function eff(x,S){
-  if(x.kind==='paf1')return S.first;
+  if(x.kind==='paf1')return S.firstUsed;
   if(x.kind==='paf2')return S.second;
   if(x.kind==='paf'){var i=state.config.contributors.indexOf(x.who);return S.share[i===0?0:1]}
   return x.planned;
