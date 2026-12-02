@@ -1201,7 +1201,7 @@ function vBank(){
       '<button class="btn" data-bank="refresh"'+(bank.busy||st.expired?' disabled':'')+'>Actualiser</button></div>';
   }
   h+='<div class="small muted" style="margin-top:10px">Connecté : '+esc(st&&st.user||'')+' · <button class="btn mini lnk" data-bank="logout">Déconnexion</button></div></section>';
-  h+=bkFresh();
+  h+=bkFresh();h+=bkDupCard();
   if(bank.histFb)h+='<div class="note warn">La banque refuse l’historique demandé : opérations limitées à 90 jours (depuis le '+esc(bank.hist||'')+').</div>';
   if(bank.sum&&(bank.sum.ticked||bank.sum.pafs||bank.sum.credits||bank.sum.extras))h+='<div class="note">Synchro : '+bank.sum.ticked+' charge(s) cochée(s), '+bank.sum.pafs+' PAF reçue(s), '+bank.sum.credits+' autre(s) crédit(s) et '+bank.sum.extras+' dépense(s) ajoutés.</div>';
   if(bank.tx){
@@ -1511,10 +1511,30 @@ function bkSheet(t){
   else if(ty==='ign'){h+='<p class="small muted" style="margin:10px 0 8px">Cette opération ne sera comptée nulle part (virement interne, erreur…).</p><button class="btn primary" data-bks="ign">Ne pas compter</button>'}
   h+='<div class="brow" style="margin-top:10px">'+(A.length?'<button class="btn" data-bks="un">Tout retirer</button>':'')+'<button class="btn" data-bks="close">Fermer</button></div></div>';
   return h}
+/* Doublons probables : saisie manuelle (dépense en attente côté banque) + vraie opération Fortuneo arrivée ensuite, non assignée. */
+function bkDups(){
+  if(!bank.tx||!bank.tx.length)return [];var I=bkAsgIdx(),used={},out=[],dd=function(a,b){return Math.abs((new Date(a+'T12:00:00')-new Date(b+'T12:00:00'))/864e5)},X=[];
+  Object.keys(state.months).forEach(function(k){var m=state.months[k];if(!m||m.imported)return;(m.extras||[]).forEach(function(e){if(!e.bankId&&!e.virt&&!e.off&&!e.nodup&&!e.grp&&num(e.amount)>0&&/^\d{4}-\d{2}-\d{2}/.test(String(e.date||'')))X.push({ym:k,e:e})})});
+  X.sort(function(a,b){return String(a.e.date).localeCompare(String(b.e.date))});
+  X.forEach(function(x){var best=null;bank.tx.forEach(function(t){if(!t.id||used[t.id]||t.pending||!(t.amount<0)||(I[t.id]&&I[t.id].length))return;
+    if(Math.abs(Math.abs(t.amount)-num(x.e.amount))>0.005)return;var g=dd(String(t.date).slice(0,10),String(x.e.date).slice(0,10));if(g>10)return;if(!best||g<best.g)best={t:t,g:g}});
+    if(best){used[best.t.id]=1;out.push({ym:x.ym,e:x.e,t:best.t})}});
+  return out}
+function bkDupCard(){
+  var D=[];try{D=bkDups()}catch(e){}if(!D.length)return '';
+  var fd=function(d){return String(d||'').slice(0,10).split('-').reverse().join('/')};
+  return '<section class="card" style="border:1px solid var(--warn,#c9a227)"><h2>⚠ Doublon probable'+(D.length>1?'s':'')+' ('+D.length+')</h2><p class="small muted" style="margin:0 0 8px">La vraie opération Fortuneo est arrivée alors qu’une dépense identique a été saisie à la main : elles comptent deux fois dans le budget.</p>'+
+    D.map(function(d){return '<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="small"><b>Saisie manuelle</b> : '+esc(d.e.label)+' · '+fd(d.e.date)+' · '+fmt(d.e.amount)+' · '+esc(d.e.cat||'')+' ('+esc(ymLabel(d.ym))+')</div><div class="small"><b>Opération Fortuneo</b> : '+esc(bkClean(d.t.label))+' · '+fd(d.t.date)+' · '+fmt(Math.abs(d.t.amount))+'</div><div class="brow" style="margin-top:6px"><button class="btn primary" data-bks="dupok" data-tx="'+esc(d.t.id)+'" data-eid="'+esc(d.e.id)+'" data-em="'+d.ym+'">Remplacer par l’opération</button> <button class="btn" data-bks="dupfx" data-tx="'+esc(d.t.id)+'" data-eid="'+esc(d.e.id)+'" data-em="'+d.ym+'">Rattacher à une charge</button> <button class="btn mini" data-bks="dupno" data-eid="'+esc(d.e.id)+'" data-em="'+d.ym+'">Pas un doublon</button></div></div>'}).join('')+'</section>'}
 function bkSheetFor(id){return (bkS.id&&bkS.id===id)?(function(){var t=(bank.tx||[]).filter(function(y){return y.id===id})[0];return t?bkSheet(t):''})():''}
 document.addEventListener('click',function(e){
-  var b=e.target.closest('[data-bks]');if(!b)return;var a=b.dataset.bks,id=bkS.id,t=(bank.tx||[]).filter(function(y){return y.id===((a==='open'||a==='openfx')?b.dataset.tx:id)})[0];
+  var b=e.target.closest('[data-bks]');if(!b)return;var a=b.dataset.bks,id=bkS.id,t=(bank.tx||[]).filter(function(y){return y.id===((a==='open'||a==='openfx'||a.slice(0,3)==='dup')?b.dataset.tx:id)})[0];
   var amtEl=document.getElementById('bks-amt');if(amtEl&&bkS.id)bkS.amt=num(amtEl.value);
+  if(a==='dupno'){var mq=editM(b.dataset.em),eq=mq.extras.filter(function(z){return z.id===b.dataset.eid})[0];if(eq){eq.nodup=1;touch('m-'+b.dataset.em)}render();return}
+  if(a==='dupok'||a==='dupfx'){var mq2=editM(b.dataset.em),eq2=mq2.extras.filter(function(z){return z.id===b.dataset.eid})[0];if(!eq2||!t){render();return}
+    mq2.extras=mq2.extras.filter(function(z){return z!==eq2});mq2.del=(mq2.del||[]).concat([syKey(eq2,'extras')]).slice(-300);touch('m-'+b.dataset.em);_asg=null;
+    if(a==='dupok'){bkAssign(t,b.dataset.em,eq2.cat==='Courses'?'bud':'ex',null,{label:eq2.label,cat:eq2.cat,a:num(eq2.amount)});try{nsSync()}catch(e3){}}
+    else{ed.id=null;ed.mode=null;bkS.id=t.id;bkS.mo=null;bkS.ty='fx';bkS.who=null;bkS.amt=null}
+    render();return}
   if(a==='openfx'){ed.id=null;ed.mode=null;bkS.id=b.dataset.tx;bkS.mo=null;bkS.ty='fx';bkS.who=null;bkS.amt=null;render();return}
   if(a==='open'){bkS.id=(bkS.id===b.dataset.tx)?null:b.dataset.tx;bkS.mo=null;bkS.ty=null;bkS.who=null;bkS.amt=null;render();return}
   if(a==='close'){bkS.id=null;render();return}
