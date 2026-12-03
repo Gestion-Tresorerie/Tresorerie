@@ -1817,7 +1817,7 @@ function render(){
   var keepFocus=null;
   var nowT=Date.now(),an=nowT-(anLast[state.tab]||0)>5000;anLast[state.tab]=nowT;
   $('#view').innerHTML='<div class="syn'+(an?' an':'')+'" style="display:contents">'+f(m,c)+'</div>';
-  var vw=$('#view'),ro=HIST_LOCKED&&ym<CUR&&['revenus','fixes','extra','depenses','nous','cagnotte'].indexOf(state.tab)>=0;
+  var vw=$('#view'),ro=HIST_LOCKED&&ym<shiftYm(CUR,-1)&&['revenus','fixes','extra','depenses','nous','cagnotte'].indexOf(state.tab)>=0;
   vw.classList.toggle('ro',ro);
   if(ro){var sy2=vw.firstChild;sy2.insertAdjacentHTML('afterbegin','<div class="note">🔒 Mois clos : lecture seule.</div>');
     vw.querySelectorAll('input,select,textarea,button').forEach(function(el){el.disabled=true})}
