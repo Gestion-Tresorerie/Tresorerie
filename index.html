@@ -1469,6 +1469,20 @@ function bkRelAlloc(t,a){
     else{c.actual=rl(Math.max(0,num(c.actual)-amt));if(!c.bks.length){c.done=false;c.bank=false;c.actual=c.planned}}}
   m.bankSeen=m.bankSeen||{};m.bankSeen[t.id]=3;touch('m-'+a.ym);_asg=null}
 function bkRelease(t,only){var A=(bkAsgIdx()[t.id]||[]).slice();A.forEach(function(a,i){if(a.k==='grp')return;if(only==null||only===i)bkRelAlloc(t,a)});_asg=null}
+/* Déplace une répartition vers le mois suivant (même cible : charge, versement, dépense, budget 500, revenu). */
+function bkMove(t,al){
+  var nx=shiftYm(al.ym,1),mn=getM(nx),a=al.a,r=al.ref||{},tg=null,sv=function(l){return String(l||'').replace(/ \(solde[^)]*\)$/,'')};
+  if(al.k==='extra'){var bud=r.cat==='Courses';bkRelAlloc(t,al);return bkAssign(t,nx,bud?'bud':'ex',null,{label:r.label,cat:r.cat,a:a})}
+  if(al.k==='credit'){
+    if(r.kind){tg=(mn.credits||[]).filter(function(y){return y.kind===r.kind&&y.who===r.who&&!y.done})[0]||(mn.credits||[]).filter(function(y){return y.kind===r.kind&&y.who===r.who})[0];
+      if(!tg){alert('Aucun versement équivalent dans '+ymLabel(nx));return false}
+      bkRelAlloc(t,al);return bkAssign(t,nx,'cr',tg.id)}
+    bkRelAlloc(t,al);return bkAssign(t,nx,'oth',null,{label:r.label})}
+  if(al.k==='fixed'){
+    tg=(mn.fixed||[]).filter(function(y){return !y.off&&!y.paid&&!y.grp&&((r.tid&&y.tid===r.tid)||sv(y.label)===sv(r.label))})[0];
+    if(!tg){alert('Aucune charge équivalente à régler dans '+ymLabel(nx));return false}
+    bkRelAlloc(t,al);return bkAssign(t,nx,'fx',tg.id,{a:a})}
+  return false}
 function bkAssign(t,mo,ty,ref,x){
   var rl=function(v){return Math.round(v*100)/100},full=rl(Math.abs(t.amount)),A=bkAsgIdx()[t.id]||[],fullT=(ty==='cr'||ty==='oth'||ty==='ign'),
     wantA=(x&&x.a>0)?rl(x.a):null;
@@ -1497,8 +1511,9 @@ function bkSheet(t){
     h='<div class="sheet" style="padding:12px;margin:2px 0 12px;border:1px solid var(--line);border-radius:14px">';
   if(A.some(function(y){return y.k==='grp'}))return h+'<div class="small muted">Cette opération est rattachée à des achats (débit groupé). Défais le rapprochement dans Dépenses pour la modifier.</div><button class="btn" style="margin-top:8px" data-bks="close">Fermer</button></div>';
   h+='<div class="small muted" style="margin-bottom:6px">'+(A.length?'Réparti : ':(debit?'Non réparti : compté en dépense « Autre » dans '+esc(ymLabel(base)):'Non assigné : pas compté'))+'</div>';
-  A.forEach(function(a,i){h+='<div class="line"><span>'+esc(bkAsgLabel(a))+' · '+esc(ymLabel(a.ym))+'</span><span class="n">'+(a.a!=null?fmt(a.a)+' ':'')+'<button class="btn mini" data-bks="rm" data-v="'+i+'">Retirer</button></span></div>'});
+  A.forEach(function(a,i){h+='<div class="line"><span>'+esc(bkAsgLabel(a))+' · '+esc(ymLabel(a.ym))+'</span><span class="n">'+(a.a!=null?fmt(a.a)+' ':'')+(a.k==='ign'||a.k==='grp'?'':'<button class="btn mini" data-bks="mv" data-v="'+i+'">→ '+esc(ymLabel(shiftYm(a.ym,1)))+'</button> ')+'<button class="btn mini" data-bks="rm" data-v="'+i+'">Retirer</button></span></div>'});
   if(A.length&&debit)h+='<div class="small muted" style="margin:2px 0 6px">'+(rest>=0.015?'Reste '+fmt(rest)+' compté « Autre » dans '+esc(ymLabel(base))+' tant que tu ne le réparts pas':'Entièrement réparti')+'</div>';
+  if(!A.length&&ty!=='fx')h+='<div class="brow" style="margin:6px 0"><button class="btn primary" data-bks="nxt">→ Compter en '+esc(ymLabel(shiftYm(base,1)))+'</button></div>';
   var sugg=(!debit&&ty==='paf'&&bkS.who)?bkSuggest(t,bkS.who):null;
   if(ty!=='fx')h+='<div class="small" style="margin:8px 0 4px"><b>Mois</b></div><div class="segs">'+[shiftYm(base,-1),base,shiftYm(base,1)].map(function(k,i){return SG(['mo',k],ymLabel(k)+(i===1?' (date)':'')+(k===sugg?' · suggéré':''),k===mo)}).join('')+'</div>';
   var types=debit?[['fx','Charge / extra'],['bud','Budget 500 €'],['ex','Autre'],['ign','Ignorer']]:[['paf','PAF'],['oth','Autre revenu'],['ign','Ignorer']];
@@ -1547,10 +1562,12 @@ document.addEventListener('click',function(e){
   if(a==='close'){bkS.id=null;render();return}
   if(!t)return;
   if(a==='mo'){bkS.mo=b.dataset.v;render();return}
+  if(a==='nxt'){var bs=String(t.date||'').slice(0,7);if(!bkS.ty){if(t.amount<0)bkS.ty='ex';else{var oc=bkOldClass(t);if(oc.k==='paf'){bkS.ty='paf';bkS.who=oc.who}else bkS.ty='oth'}}bkS.mo=shiftYm(bs,1);bkS.amt=null;render();return}
   if(a==='ty'){bkS.ty=b.dataset.v;bkS.amt=null;render();return}
   if(a==='who'){bkS.who=b.dataset.v;bkS.mo=bkSuggest(t,bkS.who);render();return}
   var mo=bkS.mo||String(t.date||'').slice(0,7),ok=true,lb=(document.getElementById('bks-label')||{}).value,ct=(document.getElementById('bks-cat')||{}).value,am=(amtEl?num(amtEl.value):null),keep=false;
-  if(a==='rm'){bkRelease(t,+b.dataset.v);keep=true}
+  if(a==='mv'){var al0=(bkAsgIdx()[t.id]||[])[+b.dataset.v];ok=al0?bkMove(t,al0):false}
+  else if(a==='rm'){bkRelease(t,+b.dataset.v);keep=true}
   else if(a==='un'){bkRelease(t)}
   else if(a==='fx')ok=bkAssign(t,b.dataset.mo||mo,'fx',b.dataset.id,{a:am});
   else if(a==='cr')ok=bkAssign(t,mo,'cr',b.dataset.id);
