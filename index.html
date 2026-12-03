@@ -475,7 +475,7 @@ function editM(key){
 /* report automatique : ligne fixe non payée d'un mois passé -> mois courant, jusqu'à ce qu'elle soit cochée */
 var CUR=ym;
 /* Historique : false = les mois passés restent modifiables (nettoyage en cours). Remettre true pour verrouiller. */
-var HIST_LOCKED=false;
+var HIST_LOCKED=true;
 /* Report automatique des charges impayées d'un mois passé vers le mois courant : désactivé (tout est assigné à la main). */
 var CARRY_AUTO=false;
 function carryFor(key){
