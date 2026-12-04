@@ -980,6 +980,12 @@ function vFix(m,c,xt){
 }
 
 function restoOf(m){return typeof m.resto==='number'?m.resto:(typeof state.config.resto==='number'?state.config.resto:60)}
+function bkTodo(){
+  if(!bank.tx||!bank.tx.length)return '';var lo=shiftYm(ym,-1),I=bkAsgIdx(),fd=function(d){return String(d||'').slice(0,10).split('-').reverse().join('/')};
+  var L=bank.tx.filter(function(t){if(!t.id||t.pending||!t.amount)return false;var d=String(t.date||'').slice(0,7);if(d!==ym&&d!==lo)return false;var A=I[t.id];if(A&&A.length)return t.amount<0&&bkRest(t)>=0.015;return true}).sort(function(a,b){return String(b.date).localeCompare(String(a.date))});
+  if(!L.length)return '';
+  return '<section class="card"><h2>À assigner · '+L.length+'</h2><p class="small muted" style="margin:0 0 6px">Opérations Fortuneo non comptées tant que tu ne les as pas assignées.</p>'+L.map(function(t){var A=I[t.id],v=(A&&A.length)?bkRest(t):Math.abs(t.amount);
+    return '<div class="line tap" role="button" data-bks="open" data-tx="'+esc(t.id)+'"><span class="t"><span class="nm">'+esc(bkClean(t.label))+'</span><span class="tags"><span class="tag">'+fd(t.date)+'</span><span class="tg warn">'+(A&&A.length?'reste à assigner':'à assigner')+'</span></span></span><span class="n">'+(t.amount<0?'-':'+')+fmt(v)+'</span></div>'+bkSheetFor(t.id)}).join('')+'</section>'}
 function vDep(m,c){
   var today=d0.toISOString().slice(0,10); var def=today.slice(0,7)===ym?today:ym+'-01';
   var ex=m.extras.filter(function(e){return !e.off}).sort(function(a,b){return String(b.date).localeCompare(String(a.date))});
@@ -993,7 +999,7 @@ function vDep(m,c){
       '<label class="rs envin"><span>sur</span><input class="num" inputmode="decimal" '+attr+'="1" value="'+inp(pl)+'" aria-label="'+aria+'"><span>€</span></label>'+
       (rem&&!over?'':'<div class="rs '+(over?'neg':'')+'">'+(over?'Dépassement '+fmt(sp-pl):'Reste '+fmt(pl-sp))+'</div>')+(hint?'<div class="rs">'+hint+'</div>':'')+'</div>'};
   return '<div class="rings two">'+envT('Courses',c.coursesSpent,c.coursesPlanned,'data-courses','Enveloppe courses','',1)+envT('Ticket-resto',c.restoSpent,c.restoPlanned,'data-resto','Budget ticket-resto','hors PAF',1,upStamp())+'</div>'+
-    vLink(m)+vPick(m)+
+    bkTodo()+vLink(m)+vPick(m)+
     adOpen('dep','Ajouter une dépense')+'<form class="form" data-form="add-extra">'+
       '<input type="text" name="label" placeholder="Libellé (ex. Auchan)" required class="full" aria-label="Libellé">'+
       '<select name="cat" aria-label="Catégorie">'+copts+'</select>'+
@@ -1410,7 +1416,7 @@ function bkAsgIdx(){
   _asg=I;_virt=null;return I}
 function bkRest(t){var A=bkAsgIdx()[t.id],amt=Math.round(Math.abs(t.amount)*100)/100;if(!A||!A.length)return amt;
   if(A.some(function(x){return x.a==null}))return 0;return Math.max(0,Math.round((amt-sum(A,function(x){return x.a}))*100)/100)}
-function bkVirt(key){
+function bkVirt(key){return [];
   if(!_virt){var V={};
     (bank.tx||[]).forEach(function(t){if(!t.id||t.pending||!(t.amount<0))return;var r=bkRest(t);if(r<0.015)return;var mk=String(t.date||'').slice(0,7);if(!/^\d{4}-\d{2}$/.test(mk))return;
       (V[mk]=V[mk]||[]).push({id:'v'+t.id,label:bkClean(t.label),cat:'Autre',amount:r,date:String(t.date).slice(0,10),bankId:t.id,virt:1})});
@@ -1427,7 +1433,7 @@ function bkClassify(t){var A=t.id&&bkAsgIdx()[t.id],a=A&&A[0],r;
   else r=a.ref.kind?{k:'paf',who:a.ref.who||'Hasina',ref:a.ref}:{k:'credit',ref:a.ref};
   r.n=A.length;return r}
 function bkAsgLabel(a){return a.k==='fixed'?(isX(a.ref)?'extra':'charge')+' « '+(a.ref.label||'')+' »':a.k==='extra'?(a.ref.cat==='Courses'?'budget 500 €':'dépense · '+(a.ref.cat||'')):a.k==='credit'?(a.ref.kind?a.ref.label:'revenu · '+(a.ref.label||'')):a.k==='grp'?'débit groupé':'ignorée'}
-function bkMigrate(){
+function bkMigrate(){return;
   if(!bank.tx||!bank.tx.length)return;var sig=bank.tx.length+'|'+Object.keys(state.months).length;if(sig===_migK)return;_migK=sig;
   var I=bkAsgIdx(),T={},rnd=function(v){return Math.round(v*100)/100};
   bank.tx.forEach(function(t){if(!t.id||t.pending||!t.amount||(I[t.id]&&I[t.id].length))return;
@@ -1510,9 +1516,9 @@ function bkSheet(t){
     SG=function(k,l,on){return '<button class="chip seg'+(on?' on':'')+'" data-bks="'+k[0]+'" data-v="'+esc(k[1])+'">'+esc(l)+'</button>'},
     h='<div class="sheet" style="padding:12px;margin:2px 0 12px;border:1px solid var(--line);border-radius:14px">';
   if(A.some(function(y){return y.k==='grp'}))return h+'<div class="small muted">Cette opération est rattachée à des achats (débit groupé). Défais le rapprochement dans Dépenses pour la modifier.</div><button class="btn" style="margin-top:8px" data-bks="close">Fermer</button></div>';
-  h+='<div class="small muted" style="margin-bottom:6px">'+(A.length?'Réparti : ':(debit?'Non réparti : compté en dépense « Autre » dans '+esc(ymLabel(base)):'Non assigné : pas compté'))+'</div>';
+  h+='<div class="small muted" style="margin-bottom:6px">'+(A.length?'Réparti : ':'Non assigné : pas compté')+'</div>';
   A.forEach(function(a,i){h+='<div class="line"><span>'+esc(bkAsgLabel(a))+' · '+esc(ymLabel(a.ym))+'</span><span class="n">'+(a.a!=null?fmt(a.a)+' ':'')+(a.k==='ign'||a.k==='grp'?'':'<button class="btn mini" data-bks="mv" data-v="'+i+'">→ '+esc(ymLabel(shiftYm(a.ym,1)))+'</button> ')+'<button class="btn mini" data-bks="rm" data-v="'+i+'">Retirer</button></span></div>'});
-  if(A.length&&debit)h+='<div class="small muted" style="margin:2px 0 6px">'+(rest>=0.015?'Reste '+fmt(rest)+' compté « Autre » dans '+esc(ymLabel(base))+' tant que tu ne le réparts pas':'Entièrement réparti')+'</div>';
+  if(A.length&&debit)h+='<div class="small muted" style="margin:2px 0 6px">'+(rest>=0.015?'Reste '+fmt(rest)+' non assigné (pas compté)':'Entièrement réparti')+'</div>';
   if(!A.length&&ty!=='fx')h+='<div class="brow" style="margin:6px 0"><button class="btn primary" data-bks="nxt">→ Compter en '+esc(ymLabel(shiftYm(base,1)))+'</button></div>';
   var sugg=(!debit&&ty==='paf'&&bkS.who)?bkSuggest(t,bkS.who):null;
   if(ty!=='fx')h+='<div class="small" style="margin:8px 0 4px"><b>Mois</b></div><div class="segs">'+[shiftYm(base,-1),base,shiftYm(base,1)].map(function(k,i){return SG(['mo',k],ymLabel(k)+(i===1?' (date)':'')+(k===sugg?' · suggéré':''),k===mo)}).join('')+'</div>';
