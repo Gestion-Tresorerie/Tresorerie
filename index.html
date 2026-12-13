@@ -507,18 +507,28 @@ function isX(x){return x.xtra===true||(!x.tid&&x.xtra!==false&&!/^s\d{6}\d+$/.te
 function sum(a,f){return a.reduce(function(s,x){return s+f(x)},0)}
 function shares(m){
   var cfg=state.config;
-  var base=sum(fon(m),function(x){return x.planned})+(m.courses.planned||0);
+  var baseLive=sum(fon(m),function(x){return x.planned})+(m.courses.planned||0);
+  var fz=(m.pafFrozen&&m.pafFrozen.share)?m.pafFrozen:null,base=fz?fz.base:baseLive;
   var mi=(m.incomes&&m.incomes.length===2)?m.incomes:cfg.incomes;
   var i0=num(mi[0]),i1=num(mi[1]),tot=i0+i1,known=tot>0;
-  var p0=known?i0/tot:0.5;
+  var p0=fz&&fz.p0!=null?fz.p0:(known?i0/tot:0.5);
   var s0=Math.round(base*p0*100)/100,s1=Math.round((base-s0)*100)/100;
+  if(fz){s0=fz.share[0];s1=fz.share[1]}
+  var exT=fz?Math.round((fz.base-baseLive)*100)/100:0,ex0=Math.round(exT*p0*100)/100,ex=[ex0,Math.round((exT-ex0)*100)/100];
   var sf=num(cfg.salaryFirst),first=(i0>0&&sf>0)?Math.round(s0*Math.min(sf,i0)/i0*100)/100:s0;
   var l1=null;m.credits.forEach(function(x){if(x.kind==='paf1')l1=x});
   if(l1&&l1.fix&&!l1.done&&l1.actual!=null)first=Math.max(0,Math.min(s0,Math.round(num(l1.actual)*100)/100));
   var firstUsed=(l1&&l1.done&&l1.actual!=null)?l1.actual:first;
   var second=Math.max(0,Math.round((s0-firstUsed)*100)/100);
-  return {base:base,known:known,p:[p0,1-p0],share:[s0,s1],income:[i0,i1],first:first,fix1:!!(l1&&l1.fix&&!l1.done),firstUsed:firstUsed,second:second,salFirst:Math.min(num(cfg.salaryFirst),i0),salRest:Math.max(0,Math.round((i0-num(cfg.salaryFirst))*100)/100),over:[i0>0&&s0>i0,i1>0&&s1>i1]};
+  return {base:base,baseLive:baseLive,frozen:!!fz,exT:exT,ex:ex,known:known,p:[p0,1-p0],share:[s0,s1],income:[i0,i1],first:first,fix1:!!(l1&&l1.fix&&!l1.done),firstUsed:firstUsed,second:second,salFirst:Math.min(num(cfg.salaryFirst),i0),salRest:Math.max(0,Math.round((i0-num(cfg.salaryFirst))*100)/100),over:[i0>0&&s0>i0,i1>0&&s1>i1]};
 }
+var PAF_FREEZE_FROM='2026-12';
+function pafFreeze(){try{Object.keys(state.months).forEach(function(k){
+  if(k<PAF_FREEZE_FROM)return;var m=state.months[k];if(!m||m.imported||m.pafFrozen)return;
+  var sent=(m.credits||[]).some(function(c){return (c.kind==='paf1'||c.kind==='paf2'||c.kind==='paf')&&c.done});if(!sent)return;
+  var S=shares(m),rd=function(v){return Math.round(v*100)/100};
+  m.pafFrozen=(k==='2026-12'&&!m.pafRe)?{base:3528,p0:2387.68/3528,share:[2387.68,1140.32],ts:Date.now()}:{base:rd(S.baseLive),p0:S.p[0],share:[S.share[0],S.share[1]],ts:Date.now()};
+  touch('m-'+k)})}catch(e){}}
 function eff(x,S){
   if(x.kind==='paf1')return S.firstUsed;
   if(x.kind==='paf2')return S.second;
@@ -642,8 +652,10 @@ function vShare(m,c,full){
     return '<div class="share"><div class="line" style="border:0;padding-bottom:2px"><span><b>'+esc(name)+'</b> <span class="pill">'+(S.income[i]>0?pct(S.share[i]/S.income[i])+' du net':pct(S.p[i]))+'</span></span><span class="n"><b>'+fmt(S.share[i])+'</b></span></div>'+
       bar(got,S.share[i],true)+'<div class="vers"><span>Versé <b>'+fmt(got)+'</b></span><span class="'+(got<S.share[i]-0.005?'neg':'pos')+'">'+(got<S.share[i]-0.005?'reste '+fmt(S.share[i]-got):(got>S.share[i]+0.005?'complet · +'+fmt(got-S.share[i])+' en trop':'complet'))+'</span></div>'+detail+over+rest+'</div>';
   }).join('');
+  var frz='';if(S.frozen){var ex=Math.abs(S.exT)>=0.005;
+    frz='<div class="small muted" style="margin:2px 0 8px">PAF figée dès le 1er versement'+(ex?' · charges réelles '+fmt(S.baseLive)+' : <b class="'+(S.exT>0?'pos':'neg')+'">'+(S.exT>0?fmt(S.exT)+' envoyés en trop':fmt(-S.exT)+' à prévoir en plus')+'</b> ('+esc(cn[0]||'P1')+' '+fmt(Math.abs(S.ex[0]))+' · '+esc(cn[1]||'P2')+' '+fmt(Math.abs(S.ex[1]))+')':'')+' · <button type="button" class="btn mini" data-act="pafre">Recalculer la PAF</button></div>'}
   return '<section class="card tap" role="button" data-act="tab" data-tab="revenus"><h2>Répartition des charges</h2>'+warn+
-    '<div class="line" style="border:0;padding-top:0"><span class="muted small">Charges + courses à financer</span><span class="n"><b>'+fmt(S.base)+'</b></span></div>'+rows+'</section>';
+    '<div class="line" style="border:0;padding-top:0"><span class="muted small">Charges + courses à financer</span><span class="n"><b>'+fmt(S.base)+'</b></span></div>'+frz+rows+'</section>';
 }
 function vTodo(m,c){
   var it=[],S=c.S,cn=state.config.contributors;
@@ -1832,7 +1844,7 @@ function vNous(m,c,pg,noG){
 }
 var anLast={};
 function render(){
-  _asg=null;try{if(bank.tx){bkMigrate();bkHeal();bkRecon()}}catch(e){}
+  _asg=null;try{if(bank.tx){bkMigrate();bkHeal();bkRecon()}}catch(e){}pafFreeze();
   $('#month').textContent=ymLabel(ym);
   paintStatus();try{pePaint()}catch(e){}
   document.querySelectorAll('.tabbar button').forEach(function(b){b.setAttribute('aria-current',(b.dataset.tab===state.tab||(b.dataset.tab==='plus'&&['revenus','historique','modele','banque'].indexOf(state.tab)>=0))?'page':'false')});
@@ -1897,6 +1909,7 @@ document.addEventListener('click',function(e){
   else if(a==='pesim'){var pi=document.querySelector('[data-pet]');pe.simT=Math.max(0,num(pi?pi.value:100));try{localStorage.setItem('budget-perso-obj',String(pe.simT))}catch(e){}render()}
   else if(a==='pafrec'||a==='pafrecx'){var pm=editM(ym),pl=(pm.credits||[]).filter(function(k){return k.kind==='paf1'})[0];
     if(pl&&!pl.done){if(a==='pafrec'){pl.actual=Math.round(num(t.dataset.v)*100)/100;pl.fix=true}else{delete pl.fix;delete pl.actual}touch('m-'+ym);render()}}
+  else if(a==='pafre'){var fm=editM(ym);if(fm.pafFrozen&&confirm('Recalculer la PAF de '+ymLabel(ym)+' sur les charges actuelles ? Les parts dues seront modifiées.')){delete fm.pafFrozen;fm.pafRe=1;touch('m-'+ym);render();pafFreeze()}}
   else if(a==='tab'){pe.navd=true;state.tab=t.dataset.tab;render();window.scrollTo(0,0)}
   else if(a==='del'){
     var mk=t.dataset.from||ym,m=editM(mk),l=t.dataset.list;
