@@ -1255,6 +1255,8 @@ document.addEventListener('click',function(e){
     if(a==='tofix'){xq.xtra=false;if(GROUPS.indexOf(xq.group)<0)xq.group='Ponctuel'}else{xq.xtra=true;xq.group='Extra'}
     fx.id=null;commitM()}
   else if(a==='undo'){var u=editM(ym),ux=findBy(u.fixed,t.dataset.id);if(!ux||!ux.bankId)return;var bid=ux.bankId,bt=ux.btx;
+    var utx=(ux.al&&bank.tx)?bank.tx.filter(function(y){return y.id===bid})[0]:null;
+    if(utx){bkRelAlloc(utx,{ym:ym,k:'fixed',ref:ux,a:0});commitM();return}
     ux.paid=false;ux.actual=ux.planned;ux.bank=false;delete ux.bankId;delete ux.btx;
     if(bt&&bt.e&&!u.extras.some(function(y){return y.bankId===bid}))u.extras.push({id:uid(),label:bt.e.label,cat:bt.e.cat,amount:bt.a,date:bt.d,bankId:bid});
     if(bt&&bt.e)u.del=(u.del||[]).filter(function(k){return k!=='b'+bid});
@@ -1279,7 +1281,9 @@ document.addEventListener('click',function(e){
     if(!xl.tot)xl.tot=xl.amount;xl.spl=xl.spl||[];var rem=xl.amount;
     ks.forEach(function(k){var kd=k.slice(0,1),id=k.slice(2),q=kd==='s'?findBy(ml.shared,id):(kd==='f'?findBy(ml.fixed,id):findBy(ml.extras,id));if(!q||rem<0.005)return;
       var want=kd==='s'?q.v:(kd==='f'?q.planned:q.amount),am=rl(Math.min(want,rem));if(am<0.005)return;rem=rl(rem-am);
-      if(kd==='f'){xl.spl.push({k:'f',id:q.id,a:am,o:[q.planned,q.actual,!!q.paid,!!q.bank]});q.bk=rl((q.bk||0)+am);q.paid=true;q.actual=am;q.bank=true}
+      var txl=(kd==='f'&&xl.bankId&&bank.tx)?bank.tx.filter(function(y){return y.id===xl.bankId})[0]:null;
+      if(txl&&txl.amount<0){if(!bkAssign(txl,ym,'fx',q.id,{a:am})){rem=rl(rem+am)}}
+      else if(kd==='f'){xl.spl.push({k:'f',id:q.id,a:am,o:[q.planned,q.actual,!!q.paid,!!q.bank]});q.bk=rl((q.bk||0)+am);q.paid=true;q.actual=am;q.bank=true}
       else{xl.spl.push({k:kd,id:q.id,a:am});q.bk=rl((q.bk||0)+am)}});
     xl.amount=rem;edErr='';ed.id=null;ed.mode=null;ed.sel={};commitM()}
   else if(a==='close'){ed.id=null;render()}
@@ -1429,7 +1433,7 @@ var _asg=null,_virt=null,_migK='';
 function bkAsgIdx(){
   if(_asg)return _asg;var I={},rel={},dl={},add=function(id,o){(I[id]=I[id]||[]).push(o)};
   Object.keys(state.months).forEach(function(k){var m=state.months[k];if(!m)return;
-    (m.extras||[]).forEach(function(e){if(e.bankId&&!e.virt)add(e.bankId,{ym:k,k:'extra',ref:e,a:num(e.amount)});if(e.grp)add(e.grp,{ym:k,k:'grp',ref:e,a:null})});
+    (m.extras||[]).forEach(function(e){if(e.bankId&&!e.virt)add(e.bankId,{ym:k,k:'extra',ref:e,a:num(e.amount)});if(e.grp)add(e.grp,{ym:k,k:'grp',ref:e,a:null});if(e.bankId&&!e.virt&&e.spl)e.spl.forEach(function(r){add(e.bankId,{ym:k,k:'spl',ref:e,a:num(r.a)})})});
     (m.fixed||[]).forEach(function(x){if(x.bankId){var p=(x.al||[]).filter(function(q){return q.t===x.bankId})[0];add(x.bankId,{ym:k,k:'fixed',ref:x,a:p?num(p.a):num(x.actual)})}});
     (m.credits||[]).forEach(function(c){(c.bks||[]).forEach(function(id){add(id,{ym:k,k:'credit',ref:c,a:null})})});
     var b=m.bankSeen||{};Object.keys(b).forEach(function(id){if(b[id]===2)add(id,{ym:k,k:'ign',a:null});if(b[id]===3)rel[id]=1});
@@ -1452,9 +1456,10 @@ function bkClassify(t){var A=t.id&&bkAsgIdx()[t.id],a=A&&A[0],r;
   else if(a.k==='extra')r={k:'extra',cat:a.ref.cat||'Autre',ref:a.ref};
   else if(a.k==='grp')r={k:'extra',cat:'Courses',ref:a.ref};
   else if(a.k==='ign')r={k:'ign'};
+  else if(a.k==='spl')r={k:'extra',cat:'Autre',ref:a.ref};
   else r=a.ref.kind?{k:'paf',who:a.ref.who||'Hasina',ref:a.ref}:{k:'credit',ref:a.ref};
   r.n=A.length;return r}
-function bkAsgLabel(a){return a.k==='fixed'?(isX(a.ref)?'extra':'charge')+' « '+(a.ref.label||'')+' »':a.k==='extra'?(a.ref.cat==='Courses'?'budget 500 €':'dépense · '+(a.ref.cat||'')):a.k==='credit'?(a.ref.kind?a.ref.label:'revenu · '+(a.ref.label||'')):a.k==='grp'?'débit groupé':'ignorée'}
+function bkAsgLabel(a){return a.k==='fixed'?(isX(a.ref)?'extra':'charge')+' « '+(a.ref.label||'')+' »':a.k==='extra'?(a.ref.cat==='Courses'?'budget 500 €':'dépense · '+(a.ref.cat||'')):a.k==='credit'?(a.ref.kind?a.ref.label:'revenu · '+(a.ref.label||'')):a.k==='grp'?'débit groupé':a.k==='spl'?'part répartie (ancien menu)':'ignorée'}
 function bkMigrate(){return;
   if(!bank.tx||!bank.tx.length)return;var sig=bank.tx.length+'|'+Object.keys(state.months).length;if(sig===_migK)return;_migK=sig;
   var I=bkAsgIdx(),T={},rnd=function(v){return Math.round(v*100)/100};
@@ -1485,6 +1490,7 @@ function bkHeal(){
 }
 var bkS={id:null,mo:null,ty:null,who:null};
 function bkRelAlloc(t,a){
+  if(a.k==='spl')return;
   var m=editM(a.ym),rl=function(v){return Math.round(v*100)/100};
   if(a.k==='extra'){m.extras=m.extras.filter(function(e){return e!==a.ref});m.del=(m.del||[]).concat([syKey(a.ref,'extras')]).slice(-300)}
   else if(a.k==='fixed'){var x=a.ref,o=x.part;
@@ -1496,7 +1502,7 @@ function bkRelAlloc(t,a){
     if(!c.kind&&!c.bks.length){m.credits=m.credits.filter(function(y){return y!==c});m.del=(m.del||[]).concat([c.id]).slice(-300)}
     else{c.actual=rl(Math.max(0,num(c.actual)-amt));if(!c.bks.length){c.done=false;c.bank=false;c.actual=c.planned}}}
   m.bankSeen=m.bankSeen||{};m.bankSeen[t.id]=3;touch('m-'+a.ym);_asg=null}
-function bkRelease(t,only){var A=(bkAsgIdx()[t.id]||[]).slice();A.forEach(function(a,i){if(a.k==='grp')return;if(only==null||only===i)bkRelAlloc(t,a)});_asg=null}
+function bkRelease(t,only){var A=(bkAsgIdx()[t.id]||[]).slice();A.forEach(function(a,i){if(a.k==='grp'||a.k==='spl')return;if(only==null||only===i)bkRelAlloc(t,a)});_asg=null}
 /* Déplace une répartition vers le mois suivant (même cible : charge, versement, dépense, budget 500, revenu). */
 function bkMove(t,al){
   var nx=shiftYm(al.ym,1),mn=getM(nx),a=al.a,r=al.ref||{},tg=null,sv=function(l){return String(l||'').replace(/ \(solde[^)]*\)$/,'')};
