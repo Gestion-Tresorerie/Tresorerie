@@ -1294,6 +1294,15 @@ document.addEventListener('click',function(e){
     xa=r2(xa);sa=r2(sa);fa=r2(fa);
     if(xa+sa+fa<0.005){edErr='Indique une cible et une somme.';render();return}
     if(xa+sa+fa>x0.amount+0.005){edErr='Somme trop élevée : il reste '+fmt(x0.amount)+' sur cette opération.';render();return}
+    var tx0=(x0.bankId&&bank.tx)?bank.tx.filter(function(y){return y.id===x0.bankId})[0]:null;
+    if(tx0&&tx0.amount<0&&((xq&&xk==='f'&&xa)||(fq&&fa))){
+      /* opération Fortuneo : la part « charge / extra » passe par l'assignation (reste du budget conservé en « solde », opération retirée de « À assigner ») */
+      var okA=true;
+      if(xq&&xk==='f'&&xa){okA=bkAssign(tx0,ym,'fx',xq.id,{a:xa});if(okA)xa=0}
+      if(okA&&fq&&fa){okA=bkAssign(tx0,ym,'fx',fq.id,{a:fa});if(okA)fa=0}
+      if(!okA){edErr='Impossible : cette charge est déjà payée ou introuvable.';render();return}
+      if(xa+sa+fa<0.005){edErr='';ed.id=null;commitM();return}
+    }
     if(!x0.tot)x0.tot=x0.amount;x0.spl=x0.spl||[];
     if(xa&&xq){x0.spl.push({k:xk==='f'?'f':'e',id:xq.id,a:xa,o:xk==='f'?[xq.planned,xq.actual,!!xq.paid,!!xq.bank]:0});xq.bk=r2((xq.bk||0)+xa);if(xk==='f'){xq.paid=true;xq.actual=xa;xq.bank=true}}
     if(sa){if(ss==='new'){var nsh={id:uid(),label:x0.label,v:sa,date:x0.date,by:($('#sp-by')&&$('#sp-by').value)||'b',settled:false,from:x0.bankId};m0.shared.push(nsh);x0.spl.push({k:'sn',id:nsh.id,a:sa})}else{var q3=findBy(m0.shared,ss);if(q3){q3.bk=r2((q3.bk||0)+sa);x0.spl.push({k:'s',id:q3.id,a:sa})}}}
