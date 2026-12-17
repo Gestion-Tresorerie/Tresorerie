@@ -1475,6 +1475,20 @@ function bkMigrate(){return;
       if(hit){hit.bks=[t.id];T[key]=1}}});
   Object.keys(T).forEach(function(k){touch('m-'+k)});_asg=null}
 /* Un versement relié à des opérations Fortuneo ne peut pas être inférieur à leur somme (ex. 40 € du 28/11 + 1 100,32 € du 02/12). */
+/* Re-lien : si la banque change la date d'une opération, son id change ; on retrouve l'opération (même libellé, même montant, date proche) et on réécrit le lien. */
+function bkRelink(){
+  if(!bank.tx||!bank.tx.length)return;var T={},used={},ch={},rl=function(v){return Math.round(v*100)/100};
+  bank.tx.forEach(function(t){if(t.id)T[t.id]=t});
+  var H=[];Object.keys(state.months).forEach(function(k){var m=state.months[k];if(!m||m.imported)return;
+    (m.fixed||[]).forEach(function(x){if(x.bankId){used[x.bankId]=1;(x.al||[]).forEach(function(q){used[q.t]=1});if(!T[x.bankId]&&x.btx&&x.btx.l)H.push({k:k,x:x,old:x.bankId})}});
+    (m.extras||[]).forEach(function(e){if(e.bankId&&!e.virt){used[e.bankId]=1;if(!T[e.bankId]&&e.btx&&e.btx.l)H.push({k:k,x:e,old:e.bankId})}});
+    (m.credits||[]).forEach(function(c){(c.bks||[]).forEach(function(i){used[i]=1})})});
+  var dd=function(a,b){return Math.abs(new Date(String(a).slice(0,10)).getTime()-new Date(String(b).slice(0,10)).getTime())/864e5};
+  H.forEach(function(h){var b=h.x.btx,a=rl(Math.abs(num(b.a)));if(!(a>0))return;
+    var c=bank.tx.filter(function(t){return t.id&&!used[t.id]&&!t.pending&&t.amount<0&&String(t.label)===String(b.l)&&Math.abs(rl(Math.abs(t.amount))-a)<0.015&&dd(t.date,b.d)<=7});
+    if(c.length!==1)return;var t=c[0];used[t.id]=1;
+    h.x.bankId=t.id;if(h.x.al)h.x.al.forEach(function(q){if(q.t===h.old)q.t=t.id});b.d=String(t.date).slice(0,10);ch[h.k]=1});
+  if(Object.keys(ch).length){_asg=null;Object.keys(ch).forEach(function(k){touch('m-'+k)})}}
 function bkRecon(){
   if(!bank.tx||!bank.tx.length)return;var T={},ch={};bank.tx.forEach(function(t){if(t.id)T[t.id]=t});
   Object.keys(state.months).forEach(function(k){var m=state.months[k];if(!m||m.imported)return;(m.credits||[]).forEach(function(c){
@@ -1859,7 +1873,7 @@ function vNous(m,c,pg,noG){
 }
 var anLast={};
 function render(){
-  _asg=null;try{if(bank.tx){bkMigrate();bkHeal();bkRecon()}}catch(e){}pafFreeze();
+  _asg=null;try{if(bank.tx){bkMigrate();bkRelink();bkHeal();bkRecon()}}catch(e){}pafFreeze();
   $('#month').textContent=ymLabel(ym);
   paintStatus();try{pePaint()}catch(e){}
   document.querySelectorAll('.tabbar button').forEach(function(b){b.setAttribute('aria-current',(b.dataset.tab===state.tab||(b.dataset.tab==='plus'&&['revenus','historique','modele','banque'].indexOf(state.tab)>=0))?'page':'false')});
