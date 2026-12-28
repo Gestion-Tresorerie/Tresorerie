@@ -2413,7 +2413,21 @@ function vPerso(M){
         R('Solde SG actuel',fmt(balS))+
         R('+ Revenus à venir',fmt(toCome))+(habI>0?'<div class="small muted" style="margin:-2px 0 8px">Habituel '+fmt(habI)+(habSrc?' ('+habSrc+')':'')+' · déjà reçu '+fmt(rcvS)+(man>0?' (saisi à la main)':'')+'</div>':'<div class="small muted" style="margin:-2px 0 8px">Aucun revenu habituel connu : saisis-le dans « Revenus du mois » (onglet Fixe).</div>')+(rcv.length?'':(man>0?'<button type="button" class="btn mini" data-pe="recvx" style="margin:0 0 8px">Annuler le revenu saisi à la main</button>':(sf>0?'<button type="button" class="btn mini" data-pe="recv" data-v="'+sf+'" style="margin:0 0 8px">La 1re partie du salaire ('+fmt(sf)+') est déjà arrivée</button>':'')))+
         RD('− Charges fixes restantes',fmt(unpaid),fxL)+(othS>0?RD('− Remboursements à régler',fmt(othS),othL):'')+PAFR+'<div class="small muted" style="margin-top:10px">Hors dépenses variables et enveloppes à venir.</div>')+'</section>';
-    h+=PD.al+SIM+RINGS+(FY.has?'':'<div class="note warn">Aucune donnée du budget foyer pour ce mois : la PAF attendue ci-dessous n’est pas fiable.</div>')+
+    var CHR=(function(){
+      var rd=function(v){return Math.round(v*100)/100},tt='Charges restantes avant le 10 · '+esc(ymLabel(ym));
+      if(balS==null)return '<section class="card"><h2>'+tt+'</h2><div class="empty">Solde SG indisponible.</div></section>';
+      var fxN=fxL.filter(function(x){return x.l.indexOf('PAF Fortuneo (mois en cours)')!==0&&x.l.indexOf('PAF – reliquat')!==0}),cx=rd(sum(fxN,function(x){return x.a})),
+        pend=L1?(!L1.done&&foyP<0.015):pafC>0.005,pf=pend?rd(Math.max(0,L1?Math.min(num(SSv.first),pafC):pafC)):0,
+        rs=rd(balS+p1-cx-prevG-othS-pf),ok=rs>=tgt-0.005,low=!ok&&rs>=-0.005,
+        col=ok?'pos':(low?'':'neg'),stl=low?'color:var(--warn);':'',
+        vd=ok?'✓ Suffit':(low?'Juste · sous ton seuil de '+fmt(tgt):'✗ Ne suffit pas · il manque '+fmt(-rs));
+      return '<section class="card"><h2>'+tt+'</h2><div class="big '+col+'" style="font-size:30px;'+stl+'">'+fmt(rs)+'</div>'+
+        '<div class="small" style="margin:2px 0 10px;font-weight:600;'+stl+'">'+vd+'</div><div class="small muted" style="margin:-4px 0 10px">reste sur le compte SG après l’envoi de la PAF 1, charges restantes payées</div>'+
+        R('Solde SG actuel',fmt(balS))+(p1>0.005?R('+ Salaire du 1er à venir',fmt(p1)):'')+
+        RD('− Charges fixes restantes',fmt(cx),fxN)+(prevG>0.005?R('− PAF – reliquat '+esc(ymLabel(shiftYm(ym,-1))),fmt(prevG)):'')+(othS>0.005?R('− Remboursements à régler',fmt(othS)):'')+
+        (pf>0.005?R('− PAF 1 à envoyer',fmt(pf)):'<div class="small muted" style="margin:-2px 0 8px">PAF 1 déjà envoyée : elle est déjà déduite du solde.</div>')+
+        '<div class="small muted" style="margin-top:6px">Avant le 10 : 2e partie du salaire et PAF 2 exclues · seuil '+fmt(tgt)+'</div></section>'})();
+    h+=CHR+PD.al+SIM+RINGS+(FY.has?'':'<div class="note warn">Aucune donnée du budget foyer pour ce mois : la PAF attendue ci-dessous n’est pas fiable.</div>')+
       '<section class="card"><h2>PAF · '+esc(ymLabel(ym))+'</h2>'+R('Attendue (onglet PAF du foyer)',fmt(due))+'<div class="small muted" style="margin:-2px 0 6px">1er du mois '+fmt(FY.first)+' · le 10 '+fmt(FY.second)+(FY.known?'':' · revenus non renseignés (50/50)')+'</div>'+R('Virée depuis la SG',fmt(pafS))+
       R('Écart SG − attendue',G(-gap),Math.abs(gap)<0.015?'pos':'neg')+'</section>';
     h+=peDet(OTH+PD.det,'det','Détails du mois');
